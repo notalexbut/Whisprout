@@ -41,18 +41,22 @@ data = io.BytesIO()
 image.save(data, format="PNG")
 zh = sample("Tingting", "嗯，明天下午三点，帮我把这个项目的测试结果发给小李。")
 en = sample("Samantha", "This is a local voice recognition test. The project uses Quin and M L X on an Apple M one Pro.")
+mixed = sample("Tingting", "请把这个项目推到 GitHub，然后发一个 download link 给我。")
 events = run(support, [
     dict(pcm=en, rate=16000, smart=False, language="en", terms=["MLX"]),
     dict(image=base64.b64encode(data.getvalue()).decode()),
     dict(pcm=en, rate=16000, smart=True),
     dict(pcm=zh, rate=16000, smart=True, language="zh", terms=["小李"]),
-    dict(pcm=base64.b64encode(bytes(80000)).decode(), rate=16000, smart=True)
+    dict(pcm=base64.b64encode(bytes(80000)).decode(), rate=16000, smart=True),
+    dict(pcm=mixed, rate=16000, smart=True, terms=["GitHub", "download link"])
 ])
 results = [e for e in events if e["event"] == "result"]
 for item in events:
     if item["event"] != "progress":
         print(item)
-assert len(results) == 4
+assert len(results) == 5
 assert results[0]["text"] and results[1].get("visual")
 assert not results[2].get("visual") and "三点" in results[2]["text"]
 assert not results[3]["text"]
+
+assert "项目" in results[4]["text"] and "github" in results[4]["text"].lower()

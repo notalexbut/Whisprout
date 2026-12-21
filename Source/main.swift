@@ -34,14 +34,21 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         statusItem.menu = menu
 
-        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 454, height: 565),
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 486, height: 570),
                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
+            self?.state.endKeyCapture()
+            self?.state.preferences = false
+        }
         panel.title = "Whisprout"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.appearance = NSAppearance(named: .aqua)
-        panel.backgroundColor = NSColor(srgbRed: 0.96, green: 0.973, blue: 0.964, alpha: 1)
+        panel.backgroundColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.09, green: 0.12, blue: 0.115, alpha: 1)
+                : NSColor(srgbRed: 0.958, green: 0.974, blue: 0.966, alpha: 1)
+        }
         panel.isMovableByWindowBackground = true
         panel.contentView = NSHostingView(rootView: Home(state: state))
         panel.center()
@@ -80,7 +87,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         item(tr("复制上一次听写    ⌃⌥C", "Copy last dictation    ⌃⌥C"), #selector(copyLast), !state.last.isEmpty)
         item(tr("打开 Whisprout", "Open Whisprout"), #selector(show))
-        item(tr("偏好设置…", "Preferences…"), #selector(preferences), !state.active)
+        item(tr("设置…", "Settings…"), #selector(preferences), !state.active && !runningFromImage && state.phase != .preparing)
         menu.addItem(.separator())
         item(tr("退出 Whisprout", "Quit Whisprout"), #selector(quit))
     }

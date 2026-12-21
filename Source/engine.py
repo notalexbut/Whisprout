@@ -176,6 +176,12 @@ def cleanup(text, vocabulary):
         raise ValueError("Unreliable edit")
     if re.findall(r"\d+", text) != re.findall(r"\d+", result):
         raise ValueError("Changed numbers")
+    # Keep the transcript if cleanup silently translated mixed-language speech.
+    han = r"[\u3400-\u9fff]"
+    latin = r"[A-Za-z]"
+    if re.search(han, text) and re.search(latin, text):
+        if not re.search(han, result) or not re.search(latin, result):
+            raise ValueError("Lost mixed-language content")
     for word in re.findall(r"\b[A-Z]{2,}\b", text):
         if word not in result:
             raise ValueError("Dropped acronym")
@@ -258,7 +264,7 @@ def switch_editor(enabled, name, verified, event):
         return
     # Leave the exception scope first so a traceback can't keep weights alive.
     release_editor()
-    send(event, loaded=False, label=tr("智能模型未能载入，可在模型管理中重新准备。", "Cleanup unavailable. Retry in Models."))
+    send(event, loaded=False, label=tr("智能模型未能载入，请在设置中重新准备。", "Cleanup unavailable. Retry in Settings."))
 
 
 def read_pipe(inbox):

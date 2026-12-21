@@ -30,8 +30,8 @@ struct Plan: Equatable {
         }
         set { UserDefaults.standard.set(newValue.map { [$0.voice, $0.editor] }, forKey: "pendingModels") }
     }
-    let voice: String
-    let editor: String
+    var voice: String
+    var editor: String
     static let voices = ["Qwen3-ASR-0.6B-6bit", "Qwen3-ASR-1.7B-6bit", "Qwen3-ASR-1.7B-8bit"]
     static let editors = ["Qwen3.5-0.8B-4bit", "Qwen3.5-2B-4bit", "Qwen3.5-4B-4bit", "Qwen3.5-9B-4bit"]
     static let memory = Int(ProcessInfo.processInfo.physicalMemory >> 30)

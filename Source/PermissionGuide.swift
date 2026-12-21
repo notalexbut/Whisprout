@@ -17,7 +17,7 @@ enum Permission: String {
 
     var detail: String {
         switch self {
-        case .mic: return tr("按住快捷键时录音，松开即停止。", "Record only while you hold the shortcut.")
+        case .mic: return tr("听写时录音，在本机识别语音。", "Record speech for on-device dictation.")
         case .access: return tr("监听快捷键，把文字填入光标所在位置。", "Listen for the shortcut and type at your cursor.")
         case .screen: return tr("每次智能听写时截取前台窗口一次，辅助拼写。", "Use one image of the active window for spelling.")
         }

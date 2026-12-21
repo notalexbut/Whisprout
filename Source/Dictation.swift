@@ -35,13 +35,19 @@ final class Dictation: ObservableObject {
     @Published var context = UserDefaults.standard.object(forKey: "context") as? Bool ?? true {
         didSet { UserDefaults.standard.set(context, forKey: "context") }
     }
-    @Published var trigger = Trigger(rawValue: UserDefaults.standard.integer(forKey: "key")) ?? .command {
+    @Published private(set) var trigger = Trigger.saved()
+    @Published var recordStyle = RecordingStyle.saved() {
         didSet {
-            keyboard.trigger = trigger
-            UserDefaults.standard.set(trigger.rawValue, forKey: "key")
-            refresh()
+            keyboard.disarm()
+            keyboard.gesture.style = recordStyle
+            UserDefaults.standard.set(recordStyle.rawValue, forKey: "recordStyle")
         }
     }
+    @Published var typingKey: Trigger?
+    @Published private(set) var capturingKey = false
+    @Published private(set) var shortcutError = ""
+    @Published private(set) var handsFree = false
+    private var shortcutUnavailable = false
     @Published var login = SMAppService.mainApp.status == .enabled
     let runtime = Runtime()
     private let microphone = Microphone()
@@ -88,10 +94,20 @@ final class Dictation: ObservableObject {
         signal(SIGPIPE, SIG_IGN)
         runtime.onEvent = { [weak self] in self?.event($0) }
         guard monitor else { return }
-        keyboard.trigger = trigger
-        keyboard.pressed = { [weak self] in self?.begin() }
-        keyboard.released = { [weak self] in self?.finish() }
-        keyboard.cancelled = { [weak self] in self?.cancel() }
+        shortcutUnavailable = !keyboard.configure(trigger)
+        keyboard.gesture.style = recordStyle
+        keyboard.gesture.start = { [weak self] in
+            guard let self, !(self.preferences && NSApp.isActive), !self.capturingKey, self.typingKey == nil, self.guiding == nil else { return false }
+            self.begin()
+            return self.phase == .recording
+        }
+        keyboard.gesture.onLatch = { [weak self] in
+            guard let self, self.phase == .recording else { return }
+            self.handsFree = true
+            if !self.starting { self.showHUD(self.recordingHint) }
+        }
+        keyboard.gesture.stop = { [weak self] in self?.finish() }
+        keyboard.gesture.cancel = { [weak self] in self?.cancel() }
         keyboard.copyLast = { [weak self] in self?.copyLast() }
         refresh()
         keyboard.listen()
@@ -100,6 +116,67 @@ final class Dictation: ObservableObject {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification,
             object: nil, queue: .main) { [weak self] _ in self?.keyboard.reset() }
+    }
+
+    var recordingHint: String {
+        handsFree ? tr("再按 \(trigger.title) 结束", "Press \(trigger.title) to finish") : mode
+    }
+
+    func chooseTrigger(_ choice: Trigger) {
+        guard !active else { return }
+        endKeyCapture()
+        guard keyboard.configure(choice) else {
+            shortcutError = tr("此快捷键已被占用，请换一个。", "That shortcut is in use. Try another.")
+            return
+        }
+        trigger = choice
+        shortcutUnavailable = false
+        UserDefaults.standard.set(try? JSONEncoder().encode(choice), forKey: "shortcut")
+        refresh()
+    }
+
+    func endKeyCapture() {
+        typingKey = nil
+        keyboard.recordingKey = nil
+        capturingKey = false
+        shortcutError = ""
+    }
+
+    func captureKey() {
+        guard !active else { return }
+        keyboard.disarm()
+        shortcutError = ""
+        capturingKey = true
+        var possible: Trigger?
+        var chord = false
+        keyboard.recordingKey = { [weak self] event in
+            guard let self, event.type == .flagsChanged || !event.isARepeat else { return }
+            if event.keyCode == 53 { self.endKeyCapture(); return }
+            let flags = event.modifierFlags.intersection([.command,.option,.control,.shift])
+            if event.type == .flagsChanged {
+                if flags.isEmpty {
+                    if !chord, let candidate = possible, event.keyCode == candidate.code {
+                        self.chooseTrigger(candidate)
+                    }
+                    chord = false
+                    possible = nil
+                } else {
+                    if possible != nil { chord = true }
+                    possible = Trigger.singles.first { $0.code == event.keyCode && $0.flag == flags }
+                }
+                return
+            }
+            possible = nil
+            chord = !flags.isEmpty
+            guard let key = Trigger.custom(event.keyCode, flags, event.charactersIgnoringModifiers ?? "") else {
+                self.shortcutError = tr("请用修饰键、F 键或其他组合。Esc 取消。", "Use a modifier, F-key or another shortcut. Esc cancels.")
+                return
+            }
+            if key.isTypingKey {
+                self.endKeyCapture()
+                self.typingKey = key
+            } else { self.chooseTrigger(key) }
+        }
     }
 
     func refresh() {
@@ -112,7 +189,7 @@ final class Dictation: ObservableObject {
         if mic != granted { mic = granted }
         let allowed = smart && context && CGPreflightScreenCaptureAccess()
         if screen != allowed { screen = allowed }
-        let competing = trigger == .command && NSWorkspace.shared.runningApplications.contains {
+        let competing = shortcutUnavailable || trigger == .command && NSWorkspace.shared.runningApplications.contains {
             $0.localizedName == "TypeWhisper" && !$0.isTerminated
         }
         if conflict != competing { conflict = competing }
@@ -184,6 +261,11 @@ final class Dictation: ObservableObject {
     }
 
     func setSmart(_ enabled: Bool) {
+        if phase == .welcome || phase == .failed {
+            smart = enabled
+            UserDefaults.standard.set(enabled, forKey: "smart")
+            return
+        }
         guard phase == .ready, !changingEditor, enabled != smart else { return }
         stopTest()
         session = UUID()
@@ -301,6 +383,7 @@ final class Dictation: ObservableObject {
         raw = ""
         starting = true
         phase = .recording
+        handsFree = false
         withImage = smart && context && screen
         showHUD(status)
         return session
@@ -320,7 +403,7 @@ final class Dictation: ObservableObject {
                 }
                 self.starting = false
                 self.started = Date()
-                self.showHUD(self.mode)
+                self.showHUD(self.recordingHint)
                 self.captureWindow(token)
                 self.updateMeter(token)
             }
@@ -360,6 +443,8 @@ final class Dictation: ObservableObject {
 
     func finishRecording() -> UUID? {
         guard phase == .recording else { return nil }
+        keyboard.disarm()
+        handsFree = false
         capture?.cancel()
         capture = nil
         starting = false
@@ -376,7 +461,7 @@ final class Dictation: ObservableObject {
         let seconds = Double(pcm.count) / Double(max(1,rate)) / 4
         guard rate > 0, seconds >= 0.18 else {
             if pendingJob { interrupt(token) }
-            complete("", notice: tr("录音太短，请按住再说", "Recording too short. Hold the key while speaking."))
+            complete("", notice: tr("录音太短，请再试一次", "Recording too short. Try again."))
             return
         }
         pendingJob = true
@@ -430,6 +515,7 @@ final class Dictation: ObservableObject {
         if testMonitor != nil { stopTest(); showHUD(tr("已取消", "Cancelled")); return }
         guard active else { return }
         keyboard.disarm()
+        handsFree = false
         let token = session
         session = UUID()
         timeout?.cancel()

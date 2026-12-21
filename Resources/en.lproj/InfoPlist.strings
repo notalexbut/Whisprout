@@ -1,2 +1,2 @@
-"NSMicrophoneUsageDescription" = "Record speech locally while you hold the dictation key. Release to stop.";
+"NSMicrophoneUsageDescription" = "Record speech for local dictation. Hold the shortcut or press it once to start and again to stop.";
 "NSScreenCaptureUsageDescription" = "Smart dictation can use one image of your active window to improve spelling on this Mac.";
