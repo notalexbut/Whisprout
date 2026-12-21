@@ -4,9 +4,9 @@
 
 ## Install
 
-- [Download Whisprout.dmg](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/Whisprout.dmg) — about 222 MB for macOS 15 or newer, Apple silicon (arm64, M1 or later). Intel Macs are unsupported.
-- [v0.4.1 beta](https://github.com/notalexbut/Whisprout/releases/tag/v0.4.1) — ad hoc signed, no Developer ID or Apple notarization. Gatekeeper can block first launch.
-- [SHA-256 checksum](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/SHA256SUMS)
+- [Download Whisprout.dmg](https://github.com/notalexbut/Whisprout/releases/latest/download/Whisprout.dmg) — about 222 MB for macOS 15 or newer, Apple silicon (arm64, M1 or later). Intel Macs are unsupported.
+- [v1.0.0](https://github.com/notalexbut/Whisprout/releases/tag/v1.0.0) — first public release.
+- [SHA-256 checksum](https://github.com/notalexbut/Whisprout/releases/latest/download/SHA256SUMS)
 - [First run and permissions](https://github.com/notalexbut/Whisprout#get-started) — move to Applications, launch, use recommended models, allow Microphone and Accessibility. Only Smart Rewrite needs Screen Recording.
 
 ## Fit and limits
@@ -16,7 +16,6 @@
 - Quick dictation runs Qwen3-ASR alone by default. Smart Rewrite is off by default. It uses a local Qwen3.5 model to remove filler words and add punctuation, and one active-window screenshot per dictation to check spelling. Turning it off stops capture and unloads the editor.
 - Choose a single key or key combination on the home screen. Auto supports both hold and tap-to-toggle on that shortcut. Settings can restrict recording to Hold or Toggle.
 - The last 20 results can be copied or deleted individually. History clears on quit.
-
 - Auto language detection, Chinese-English mixed dictation, 30 manual language options, English and Simplified Chinese UI, personal vocabulary, optional foreground app name hints.
 - Designed for short dictation, up to 120 seconds per recording. Smart Rewrite can alter meaning. Some editors may need manual paste. Control–Option–C copies the last dictation. Esc cancels.
 - Audio and window images are processed in memory. Insertion can briefly use the system clipboard. Destination apps and clipboard managers may retain text.
@@ -28,3 +27,7 @@
 - [Model versions and file sizes](https://github.com/notalexbut/Whisprout/blob/main/Source/models.json)
 - [MIT license for app source](https://github.com/notalexbut/Whisprout/blob/main/LICENSE)
 - [Runtime and model notices](https://github.com/notalexbut/Whisprout/blob/main/THIRD_PARTY.md)
+
+## Author
+
+[@notalexbut](https://github.com/notalexbut) · [alex.pu.pub@gmail.com](mailto:alex.pu.pub@gmail.com)

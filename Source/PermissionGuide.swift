@@ -94,8 +94,8 @@ struct GuideContent: View {
                 Divider()
                 Text(permission == .mic ?
                      tr("若没有条目，请重新打开 App 并允许麦克风。", "If missing, reopen the app and allow the microphone.") :
-                     tr("升级后仍不生效？移除列表中旧的 Whisprout，再拖入此图标。也可点＋选择当前 App。",
-                        "After an update, remove the old Whisprout entry and drag again, or use + to select this app."))
+                     tr("仍未生效？请从列表移除 Whisprout，再拖入此图标。也可点＋选择当前 App。",
+                        "Still blocked? Remove Whisprout from the list and drag the icon again, or use + to select this app."))
                 if permission != .mic {
                     Button(tr("在访达中显示", "Show in Finder")) {
                         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])

@@ -2,7 +2,7 @@
 
 **Hold Right ⌘ to talk, or tap once to start and again to finish.** Reply to a message, write a note or dictate a prompt without leaving the text field. Whisprout turns speech into text on your Mac, even with Wi-Fi off after setup. Dictate in **30 languages** and mix Chinese and English in one sentence.
 
-**[Download Whisprout for Mac ↓](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/Whisprout.dmg)** &nbsp; · &nbsp; [v0.4.1 beta](https://github.com/notalexbut/Whisprout/releases/tag/v0.4.1) &nbsp; · &nbsp; [简体中文](README.zh-CN.md) &nbsp; · &nbsp; [Build from source](#build-from-source)
+**[Download Whisprout for Mac ↓](https://github.com/notalexbut/Whisprout/releases/latest/download/Whisprout.dmg)** &nbsp; · &nbsp; [v1.0.0](https://github.com/notalexbut/Whisprout/releases/tag/v1.0.0) &nbsp; · &nbsp; [简体中文](README.zh-CN.md) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
 Apple silicon (M1 or later) · macOS 15+ · ~222 MB DMG · [MIT license](LICENSE)
 
@@ -18,8 +18,8 @@ Whisprout recommends models for your Mac and downloads them during setup. After 
 
 | | Local dictation example |
 | --- | --- |
-| Original transcript | I think. Ah, I think we should ship the beta on Friday. |
-| Smart Rewrite | I think we should ship the beta on Friday. |
+| Original transcript | I think. Ah, I think we should send the proposal on Friday. |
+| Smart Rewrite | I think we should send the proposal on Friday. |
 
 Example of removing a false start. Results vary by recording and model. [See a Chinese example](README.zh-CN.md#听写效果).
 
@@ -27,13 +27,13 @@ Example of removing a false start. Results vary by recording and model. [See a C
 
 ## Get started
 
-> **Beta notice** · This build is ad hoc signed, without Apple Developer ID or notarization. macOS may block it. Check the [SHA-256 checksum](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/SHA256SUMS) and follow [Apple’s guidance](https://support.apple.com/en-us/102445) only if you trust the source. Keep Gatekeeper enabled.
-
 <img align="right" src="Docs/en-guide.png" width="210" alt="Floating guide with a Whisprout icon you can drag into the macOS Accessibility list">
 
-1. **Install.** Open the [DMG](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/Whisprout.dmg), drag Whisprout to **Applications**, then open it there. Quit any older copy first.
+1. **Install.** Open the [DMG](https://github.com/notalexbut/Whisprout/releases/latest/download/Whisprout.dmg), drag Whisprout to **Applications**, then open it there.
 2. Click **Use recommended models**. On a 16 GB Mac, the two models total about 3.8 GB. Setup downloads missing files from Hugging Face. You can grant access while it runs.
-3. **Allow Microphone and Accessibility.** Turn on Whisprout in the list or drag the floating icon into it. Only Smart Rewrite needs Screen Recording. It starts off.
+3. **Allow Microphone and Accessibility.** Turn on Whisprout in the list or drag the floating icon into it. Smart Rewrite is off by default. Only that feature needs Screen Recording.
+
+If macOS blocks the first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445). This build is ad hoc signed and hasn’t been notarized by Apple.
 
 When the home screen appears, click a text field in Notes, hold **Right ⌘**, say a sentence and release. Keep the cursor there until the text appears.
 
@@ -62,7 +62,6 @@ To change the shortcut, click it on the home screen and press a single key such 
 
 - **Quick dictation** is the default. It runs Qwen3-ASR alone and needs no Screen Recording permission.
 - **Smart Rewrite** uses a small Qwen3.5 language model on your Mac to remove filler words and add punctuation. It takes one screenshot of the active window per dictation to check the spelling of terms you say. This requires Screen Recording access. If the window is unavailable, Whisprout keeps the original transcript. Review names, numbers and corrections before sending. Turn the switch off to stop screenshots and unload the model.
-
 - **Personal dictionary** works in either mode. Add up to 32 terms such as product names, one per line, up to 64 characters each. The active app’s name is also a spelling hint unless you turn that off. Neither feature needs a screenshot.
 - **Multilingual voice typing** defaults to automatic language detection. Try it for Chinese and English in the same sentence. If short phrases are misidentified, choose one of 30 language options in Settings. The interface follows macOS in English or Simplified Chinese.
 
@@ -110,7 +109,7 @@ Insertion may briefly use the system clipboard. Clipboard managers can retain te
 <details>
 <summary><strong>What if permissions or the shortcut don’t work?</strong></summary>
 
-Use **+** to select the installed app if the list won’t accept a drop. If macOS asks to **Quit & Reopen**, accept it. Setup resumes on relaunch. After an update, you may need to remove the old Whisprout permission entry and add the installed copy again.
+Use **+** to select the installed app if the list won’t accept a drop. If macOS asks to **Quit & Reopen**, accept it. Setup resumes on relaunch. If access still fails, remove Whisprout from the list and add it again from Applications.
 
 Quit TypeWhisper if it uses the same key, or change the shortcut. Dictation is limited to two minutes per recording. Some web editors don’t confirm insertion. Use **Copy** to recover the last result.
 
@@ -119,13 +118,13 @@ Quit TypeWhisper if it uses the same key, or change the shortcut. Dictation is l
 <details>
 <summary><strong>How can I verify the download?</strong></summary>
 
-Download [SHA256SUMS](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/SHA256SUMS) into the same folder as the DMG. In that folder, run `shasum -a 256 -c SHA256SUMS`. Expect `Whisprout.dmg: OK`. This checks file integrity. The beta has no Apple notarization.
+Download [SHA256SUMS](https://github.com/notalexbut/Whisprout/releases/latest/download/SHA256SUMS) into the same folder as the DMG. In that folder, run `shasum -a 256 -c SHA256SUMS`. Expect `Whisprout.dmg: OK`. This checks file integrity.
 
 </details>
 
 ## Build from source
 
-The [Mac download](https://github.com/notalexbut/Whisprout/releases/download/v0.4.1/Whisprout.dmg) is ready to install. To build the native SwiftUI app yourself, install Apple Command Line Tools and [uv](https://docs.astral.sh/uv/) on Apple silicon.
+The [Mac download](https://github.com/notalexbut/Whisprout/releases/latest/download/Whisprout.dmg) is ready to install. To build the native SwiftUI app yourself, install Apple Command Line Tools and [uv](https://docs.astral.sh/uv/) on Apple silicon.
 
 ```sh
 git clone https://github.com/notalexbut/Whisprout.git
@@ -135,7 +134,7 @@ bash build.sh dist
 bash dmg.sh dist
 ```
 
-Use an empty output directory. The build downloads CPython 3.12.12 and the [pinned MLX dependencies](requirements.txt), then creates `dist/Whisprout.dmg`. It needs no model weights or developer certificate. GitHub Actions builds a DMG on manual runs and publishes a prerelease for version tags.
+Use an empty output directory. The build downloads CPython 3.12.12 and the [pinned MLX dependencies](requirements.txt), then creates `dist/Whisprout.dmg`. It needs no model weights or developer certificate. GitHub Actions builds a DMG on manual runs and publishes a release for matching version tags.
 
 The test suite checks model recommendations, shortcut gestures, permissions routing, drag payloads, setup state, vocabulary, language encoding and insertion matching. With the 16 GB model pair and the Samantha and Tingting system voices installed, run this local inference smoke test.
 
@@ -144,3 +143,7 @@ The test suite checks model recommendations, shortcut gestures, permissions rout
 ```
 
 [Agent reference](llms.txt) · [Report an issue](https://github.com/notalexbut/Whisprout/issues) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+
+## Author and contact
+
+[@notalexbut](https://github.com/notalexbut) · [alex.pu.pub@gmail.com](mailto:alex.pu.pub@gmail.com)
