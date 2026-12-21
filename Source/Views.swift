@@ -67,6 +67,7 @@ struct Home: View {
     }
     private var intro: Bool { state.phase == .welcome && !runningFromImage }
     private func settings(_ models: Bool = false) {
+        state.endKeyCapture()
         startAtModels = models
         state.preferences = true
     }
@@ -82,32 +83,50 @@ struct Home: View {
                         Text("Whisprout").font(.system(size: 16, weight: .bold, design: .rounded))
                         Spacer()
                         Button { settings() } label: {
-                            Label(tr("设置", "Settings"), systemImage: "gearshape")
-                                .padding(.vertical, 6).contentShape(Rectangle())
+                            Image(systemName: "gearshape").font(.system(size: 17)).frame(width: 30, height: 30).contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(quiet)
-                            .disabled(state.active || runningFromImage || state.phase == .preparing)
+                            .accessibilityLabel(tr("设置", "Settings")).help(tr("设置", "Settings"))
+                            .disabled(state.active || state.changingEditor || runningFromImage || state.phase == .preparing)
                             .keyboardShortcut(",", modifiers: .command)
                     }
-                    Spacer(minLength: 0)
-                    Wave(level: state.level, live: state.phase == .recording && !state.starting)
-                    VStack(spacing: 10) {
-                        Text(headline).font(.system(size: 26, weight: .bold, design: .rounded))
-                            .multilineTextAlignment(.center).minimumScaleFactor(0.85)
-                        subtitle
+                    if setup {
+                        Spacer(minLength: 0)
+                        Wave(level: 0, live: false)
+                        VStack(spacing: 10) {
+                            Text(headline).font(.system(size: 26, weight: .bold, design: .rounded))
+                                .multilineTextAlignment(.center).minimumScaleFactor(0.85)
+                            subtitle
+                        }
+                        Spacer(minLength: 0)
+                        setupView
+                    } else {
+                        Dashboard(state: state)
                     }
-                    Spacer(minLength: 0)
-                    if setup { setupView } else { transcript }
                 }
                 .padding(.horizontal, 28).padding(.top, 9).padding(.bottom, 26)
             }
         }.frame(width: 486, height: 570).foregroundStyle(ink).background(light).tint(pine)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            if state.capturingKey { state.endKeyCapture() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            if state.capturingKey { state.endKeyCapture() }
+        }
+        .alert(tr("用普通按键录音？", "Use a typing key?"), isPresented: Binding(
+            get: { state.typingKey != nil }, set: { if !$0 { state.typingKey = nil } }
+        ), presenting: state.typingKey) { key in
+            Button(tr("使用 \(key.title)", "Use \(key.title)")) { state.chooseTrigger(key) }
+            Button(tr("取消", "Cancel"), role: .cancel) { state.typingKey = nil }
+        } message: { key in
+            Text(tr("Whisprout 运行时，\(key.title) 会在其他应用中触发听写，无法正常打出该字符。建议使用组合键。",
+                    "While Whisprout runs, \(key.title) will trigger dictation instead of typing that character in other apps. A combination avoids this."))
+        }
     }
 
     private var headline: String {
         if runningFromImage { return tr("先移到应用程序", "Move to Applications") }
         if intro { return tr("在 Mac 上用声音打字", "Type with your voice") }
         if setup && state.phase == .ready { return tr("完成授权", "Finish setup") }
-        if state.usable { return tr("可以开始听写了", "Ready to dictate") }
         return state.status
     }
     @ViewBuilder private var subtitle: some View {
@@ -119,68 +138,6 @@ struct Home: View {
             if state.phase == .preparing || state.phase == .ready {
                 Text(tr("按顺序开启下方权限，已授权的项目会自动跳过。", "Allow the remaining permissions below."))
                     .foregroundStyle(quiet)
-            }
-        } else if state.changingEditor {
-            ProgressView().controlSize(.small)
-        } else if state.active {
-            HStack(spacing: 12) {
-                if state.phase == .recording && state.handsFree {
-                    Button(tr("结束并输入", "Stop and type"), action: state.finish).buttonStyle(.borderedProminent)
-                } else {
-                    Text(state.phase == .processing ? tr("正在处理录音", "Working on your recording") :
-                         (state.recordStyle == .hold ? tr("松开按键输入", "Release to type") : tr("再按一次结束", "Press again to finish")))
-                        .foregroundStyle(quiet)
-                }
-                Button(tr("取消", "Cancel"), action: state.cancel).buttonStyle(.bordered)
-            }
-        } else if state.usable {
-            HStack(spacing: 7) {
-                Text(state.recordStyle == .hold ? tr("按住", "Hold") : tr("轻按", "Tap"))
-                Text(state.trigger.title).fontWeight(.semibold)
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(surface, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(ink.opacity(0.16)))
-                Text(state.recordStyle == .hold ? tr("说话，松开输入", "to talk, release to type") :
-                        tr("开始，再按一次结束", "to start, tap again to finish"))
-            }.font(.system(size: 15)).foregroundStyle(quiet)
-        } else if state.conflict {
-            Button(tr("在设置中更换快捷键", "Change shortcut in Settings")) { settings() }
-        }
-    }
-
-    @ViewBuilder private var transcript: some View {
-        if !state.message.isEmpty {
-            Text(state.message).font(.callout).foregroundStyle(quiet).lineLimit(2)
-                .multilineTextAlignment(.center)
-        }
-        if state.editorFailed && !state.active {
-            Button(tr("检查模型", "Check models")) { settings(true) }
-        }
-        Card {
-            HStack {
-                Text(tr("上一次听写", "Last dictation")).font(.headline)
-                Spacer()
-                if !state.last.isEmpty {
-                    Button(action: state.copyLast) {
-                        Label(tr("复制", "Copy"), systemImage: "doc.on.doc")
-                    }.buttonStyle(.plain).foregroundStyle(pine).help(tr("复制全文  ⌃⌥C", "Copy all  ⌃⌥C"))
-                    Button { state.last = ""; state.message = "" } label: {
-                        Image(systemName: "trash").frame(width: 26, height: 26)
-                    }.buttonStyle(.plain).foregroundStyle(quiet)
-                        .accessibilityLabel(tr("清除上一次听写", "Clear last dictation"))
-                        .help(tr("清除上一次听写", "Clear last dictation"))
-                }
-            }.frame(height: 28).padding(.top, 12)
-            if state.last.isEmpty {
-                Text(tr("先点进输入框试说一句。如果文字没有填进去，可以回来复制。", "Start in a text field. If your words don’t appear there, you can copy them here."))
-                    .lineSpacing(4).foregroundStyle(quiet)
-                    .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
-                    .padding(.bottom, 10)
-            } else {
-                ScrollView {
-                    Text(state.last).font(.system(size: 15)).lineSpacing(4).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: 80).padding(.vertical, 12)
             }
         }
     }
@@ -203,12 +160,14 @@ struct Home: View {
                 Divider()
                 modelRow("waveform", tr("语音识别", "Speech"), state.plan.voice)
                 Divider()
-                modelRow("sparkles", tr("看图与清理", "Vision & cleanup"), state.plan.editor)
+                modelRow("sparkles", tr("智能改写", "Smart Rewrite"), state.plan.editor)
             }
             if state.phase == .failed {
                 Text(state.message).lineLimit(3).font(.caption).foregroundStyle(.red).textSelection(.enabled)
             } else {
-                Text(tr("下载所需模型后即可离线使用。需要麦克风和辅助功能权限。", "Download once to dictate offline. Setup needs Microphone and Accessibility access."))
+                Text(state.plan.filesPresent ?
+                     tr("已找到本地模型，校验通过后直接使用。请允许麦克风和辅助功能。", "Local models found. Setup will verify them and ask for Microphone and Accessibility access.") :
+                     tr("仅下载缺少的模型。听写需要麦克风和辅助功能权限。", "Only missing models will download. Allow Microphone and Accessibility for dictation."))
                     .font(.callout).foregroundStyle(quiet).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -265,6 +224,182 @@ struct Home: View {
 
 }
 
+private struct Dashboard: View {
+    @ObservedObject var state: Dictation
+    private var shortcutDetail: String {
+        if state.capturingKey { return tr("按下新快捷键，Esc 取消。", "Press a new shortcut. Esc cancels.") }
+        if !state.shortcutError.isEmpty { return state.shortcutError }
+        if state.conflict { return tr("按键有冲突，点右侧更换。", "Shortcut in use. Choose another key.") }
+        switch state.recordStyle {
+        case .automatic: return tr("按住说话，或轻按一次开始、再按结束。", "Hold to talk, or tap to start and stop.")
+        case .hold: return tr("按住说话，松开输入。", "Hold to talk. Release to type.")
+        case .toggle: return tr("轻按一次开始，再按一次结束。", "Tap to start, then tap again to finish.")
+        }
+    }
+    private var busy: Bool { state.active || state.changingEditor }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 19) {
+            Card {
+                HStack(spacing: 12) {
+                    icon("keyboard")
+                    detail(tr("录音快捷键", "Recording shortcut"), shortcutDetail)
+                    Spacer(minLength: 0)
+                    Button {
+                        if state.capturingKey { state.endKeyCapture() } else { state.captureKey() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(state.capturingKey ? tr("录入中", "Listening") : state.trigger.title)
+                                .fontWeight(.medium)
+                            Image(systemName: state.capturingKey ? "xmark" : "pencil").font(.caption)
+                        }.padding(.vertical, 6).padding(.horizontal, 9)
+                        .background(light, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(ink.opacity(0.12)))
+                    }.buttonStyle(.plain).help(tr("按下一个键或组合键", "Record a key or combination"))
+                }.frame(minHeight: 74)
+                Divider()
+                HStack(spacing: 12) {
+                    icon("wand.and.stars")
+                    detail(tr("智能改写", "Smart Rewrite"),
+                           tr("本地小型语言模型会去掉语气词、补上标点。\n每次听写会截取当前窗口一次，用来核对术语拼写。",
+                              "A small local language model edits your text. It checks spelling using one screenshot of the active window per dictation."))
+                    Spacer(minLength: 0)
+                    Toggle(tr("智能改写", "Smart Rewrite"), isOn: Binding(get: { state.smart }, set: state.setSmart))
+                        .labelsHidden().toggleStyle(.switch)
+                }.padding(.vertical, 13).disabled(state.capturingKey)
+                Divider()
+                Button { state.editingDictionary = true } label: {
+                    HStack(spacing: 12) {
+                        icon("character.book.closed")
+                        Text(tr("个人词典", "Personal dictionary")).font(.system(size: 14, weight: .medium))
+                        Spacer(minLength: 4)
+                        let count = Vocabulary.terms(state.dictionary).count
+                        if count > 0 {
+                            Text(tr("\(count) 个词", count == 1 ? "1 term" : "\(count) terms")).foregroundStyle(quiet)
+                        }
+                        Image(systemName: "chevron.right").font(.callout.weight(.medium)).foregroundStyle(quiet)
+                    }.frame(height: 55).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(state.capturingKey)
+            }.disabled(busy)
+            if state.active || state.changingEditor {
+                HStack {
+                    if state.phase == .recording && !state.starting {
+                        Image(systemName: "waveform").foregroundStyle(pine)
+                    } else { ProgressView().controlSize(.small) }
+                    Text(state.handsFree ? state.recordingHint : state.status)
+                    Spacer()
+                    if state.handsFree { Button(tr("结束并输入", "Stop and type"), action: state.finish) }
+                    if state.active { Button(tr("取消", "Cancel"), action: state.cancel) }
+                }
+            } else if !state.message.isEmpty && state.message != tr("已复制", "Copied") {
+                Text(state.message).font(.callout).foregroundStyle(quiet).lineLimit(2)
+            }
+            HistoryList(state: state)
+        }
+        .sheet(isPresented: $state.editingDictionary) {
+            DictionaryEditor(state: state)
+        }
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name).foregroundStyle(pine).font(.system(size: 17, weight: .medium))
+            .frame(width: 23).accessibilityHidden(true)
+    }
+
+    private func detail(_ title: String, _ line: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 14, weight: .medium))
+            Text(line).font(.callout).lineSpacing(2).foregroundStyle(quiet)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct DictionaryEditor: View {
+    @ObservedObject var state: Dictation
+    @FocusState private var focused: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(tr("个人词典", "Personal dictionary")).font(.title2.bold())
+                Spacer()
+                Text("\(Vocabulary.terms(state.dictionary).count) / 32").foregroundStyle(quiet)
+            }
+            Text(tr("添加常用人名、产品名或术语。每行一个，最多 32 个，每词不超过 64 字。", "Add names and terms, one per line. Up to 32 terms of 64 characters each."))
+                .fixedSize(horizontal: false, vertical: true).foregroundStyle(quiet)
+            TextEditor(text: $state.dictionary).font(.system(size: 15)).disableAutocorrection(true)
+                .scrollContentBackground(.hidden).padding(10).frame(height: 200)
+                .background(surface, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(ink.opacity(0.12)))
+                .focused($focused).accessibilityLabel(tr("个人词典", "Personal dictionary"))
+            HStack {
+                Text(tr("仅保存在本机", "Saved on this Mac")).foregroundStyle(quiet).font(.callout)
+                Spacer()
+                Button(tr("完成", "Done")) { state.editingDictionary = false }.buttonStyle(.borderedProminent)
+            }
+        }.padding(24).frame(width: 414).background(light)
+            .onAppear { focused = true }
+    }
+}
+
+private struct HistoryList: View {
+    @ObservedObject var state: Dictation
+    @State private var expanded: UUID?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(tr("听写历史", "Dictation history")).font(.system(size: 15, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text(tr("最近 20 条，退出后清空", "Last 20 · Cleared on quit")).font(.caption).foregroundStyle(quiet)
+            }.padding(.horizontal, 3)
+            if state.history.entries.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "waveform").font(.system(size: 28, weight: .medium)).foregroundStyle(pine)
+                    Text(tr("在输入框里试着说一句话", "Try dictating into a text field")).font(.headline)
+                    Text(tr("听写内容会显示在这里，方便随时复制。", "Your dictations will appear here for easy copying."))
+                        .foregroundStyle(quiet)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(state.history.entries) { item in
+                                if state.history.entries.first?.id != item.id { Divider() }
+                                HStack(alignment: .top, spacing: 10) {
+                                    Text(item.time, style: .time).font(.caption.monospacedDigit())
+                                        .foregroundStyle(quiet).padding(.top, 4)
+                                    Button { expanded = expanded == item.id ? nil : item.id } label: {
+                                        Text(item.text).font(.system(size: 14)).lineSpacing(3)
+                                            .multilineTextAlignment(.leading)
+                                            .lineLimit(expanded == item.id ? nil : 3)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.vertical, 2).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).help(tr("展开或收起全文", "Expand or collapse"))
+                                    HStack(spacing: 2) {
+                                        Button { state.copyText(item.text) } label: {
+                                            Image(systemName: "doc.on.doc").frame(width: 26, height: 24)
+                                        }.accessibilityLabel(tr("复制", "Copy")).help(tr("复制", "Copy"))
+                                        Button {
+                                            state.history.remove(item.id)
+                                            state.message = ""
+                                        } label: {
+                                            Image(systemName: "trash").frame(width: 26, height: 24)
+                                        }.accessibilityLabel(tr("删除", "Delete")).help(tr("删除", "Delete"))
+                                    }.buttonStyle(.plain).foregroundStyle(quiet)
+                                }.padding(.vertical, 13).id(item.id)
+                            }
+                        }.padding(.horizontal, 15)
+                    }.background(surface, in: RoundedRectangle(cornerRadius: 14))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .onChange(of: state.history.entries.first?.id) { _, id in
+                            if let id { proxy.scrollTo(id, anchor: .top) }
+                        }
+                }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 struct SettingsPage: View {
     @ObservedObject var state: Dictation
     let atModels: Bool
@@ -272,7 +407,6 @@ struct SettingsPage: View {
     @State private var remove: String?
     @State private var local = [String]()
     @State private var failure = ""
-    @State private var dictionaryOpen = false
     init(state: Dictation, atModels: Bool = false) {
         self.state = state
         self.atModels = atModels
@@ -319,21 +453,6 @@ struct SettingsPage: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-            if state.capturingKey { state.endKeyCapture() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            if state.capturingKey { state.endKeyCapture() }
-        }
-        .alert(tr("用普通按键录音？", "Use a typing key?"), isPresented: Binding(
-            get: { state.typingKey != nil }, set: { if !$0 { state.typingKey = nil } }
-        ), presenting: state.typingKey) { key in
-            Button(tr("使用 \(key.title)", "Use \(key.title)")) { state.chooseTrigger(key) }
-            Button(tr("取消", "Cancel"), role: .cancel) { state.typingKey = nil }
-        } message: { key in
-            Text(tr("Whisprout 运行时，\(key.title) 会在其他应用中触发听写，无法正常打出该字符。建议使用组合键。",
-                    "While Whisprout runs, \(key.title) will trigger dictation instead of typing that character in other apps. A combination avoids this."))
-        }
         .confirmationDialog(tr("删除本机上的 \(remove ?? "")？", "Delete \(remove ?? "") from this Mac?"),
                             isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } }),
                             titleVisibility: .visible) {
@@ -372,31 +491,10 @@ struct SettingsPage: View {
     }
 
     @ViewBuilder private var controls: some View {
-        row(tr("录音快捷键", "Shortcut")) {
-            if state.trigger != .command && !state.capturingKey {
-                Button(tr("恢复默认", "Reset")) { state.chooseTrigger(.command) }.buttonStyle(.plain).foregroundStyle(pine)
-            }
-            Button {
-                if state.capturingKey { state.endKeyCapture() } else { state.captureKey() }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(state.capturingKey ? tr("请按键…", "Press keys…") : state.trigger.title).fontWeight(.medium)
-                    Image(systemName: state.capturingKey ? "xmark" : "pencil").font(.caption)
-                }.frame(minWidth: 84)
-            }.controlSize(.large).help(tr("按下想用的键或组合键", "Record a key or shortcut"))
-        }
-        if !state.shortcutError.isEmpty {
-            note(state.shortcutError)
-        } else if state.capturingKey {
-            note(tr("按下一个键或组合键。Esc 取消。", "Press a key or combination. Esc cancels."))
-        } else if state.conflict {
-            note(tr("此按键有冲突，请重新录入。", "This shortcut is in use. Record another one."))
-        }
-        Divider()
         row(tr("录音方式", "Mode")) {
             Picker(tr("录音方式", "Recording mode"), selection: $state.recordStyle) {
                 ForEach(RecordingStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-            }.labelsHidden().pickerStyle(.segmented).frame(width: 216)
+            }.labelsHidden().pickerStyle(.segmented).frame(width: 282)
         }
         note(state.recordStyle.hint)
     }
@@ -412,39 +510,13 @@ struct SettingsPage: View {
             }.labelsHidden().frame(width: 216)
         }
         Divider()
-        toggle(tr("智能清理", "Smart cleanup"), Binding(get: { state.smart }, set: state.setSmart))
-        note(state.smart ? tr("去除口头禅和重复词。关闭可释放模型内存。", "Removes fillers and repeats. Turn off to free memory.") :
-                tr("快速听写只运行语音识别，不截图。", "Quick dictation uses speech recognition only."))
-        if state.smart {
-            Divider()
-            toggle(tr("截图上下文", "Window context"), Binding(get: { state.context && state.screen }, set: { on in
-                state.context = on
-                if on && !state.screen { state.requestScreen() }
-            }))
-            note(tr("每次听写截取前台窗口一次，在本机校对术语拼写。", "Use one image of the active window for spelling hints."))
-        }
-        Divider()
         toggle(tr("用前台应用名辅助拼写", "Use active app name for spelling"), $state.appHints)
-        Divider()
-        DisclosureGroup(isExpanded: $dictionaryOpen) {
-            TextEditor(text: $state.dictionary).disableAutocorrection(true).font(.body)
-                .frame(height: 84).padding(6).scrollContentBackground(.hidden)
-                .background(light, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel(tr("个人词典", "Personal dictionary"))
-            note(tr("每行一个词，最多 32 个，每词不超过 64 字。", "One term per line. Up to 32 terms, 64 characters each."))
-        } label: {
-            HStack {
-                Text(tr("个人词典", "Personal dictionary"))
-                Spacer()
-                Text("\(Vocabulary.terms(state.dictionary).count) / 32").foregroundStyle(quiet)
-            }.frame(height: 42)
-        }
     }
 
     @ViewBuilder private var models: some View {
         model(tr("语音识别", "Speech"), $choice.voice, Plan.voices)
         Divider()
-        model(tr("清理与截图", "Cleanup & vision"), $choice.editor, Plan.editors)
+        model(tr("智能改写", "Smart Rewrite"), $choice.editor, Plan.editors)
         Divider()
         HStack {
             Text(Plan.computer + "  ·  " + choice.size + tr(" 模型", " of models"))

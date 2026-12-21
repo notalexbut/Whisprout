@@ -8,8 +8,8 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>Whisprout</string>
     <key>CFBundleIconFile</key><string>AppIcon.icns</string>
-    <key>CFBundleVersion</key><string>6</string>
-    <key>CFBundleShortVersionString</key><string>0.3.0</string>
+    <key>CFBundleVersion</key><string>8</string>
+    <key>CFBundleShortVersionString</key><string>0.4.1</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
@@ -17,6 +17,6 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSMicrophoneUsageDescription</key><string>Record speech for local dictation. Hold the shortcut or press it once to start and again to stop.</string>
-    <key>NSScreenCaptureUsageDescription</key><string>Smart dictation can use one image of your active window to improve spelling on this Mac.</string>
+    <key>NSScreenCaptureUsageDescription</key><string>Smart Rewrite uses a small language model on your Mac to remove filler words and add punctuation. Only when enabled, it takes one screenshot of the active window per dictation to check spelling.</string>
 </dict>
 </plist>

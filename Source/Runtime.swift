@@ -73,6 +73,19 @@ struct Plan: Equatable {
               let items = try? JSONDecoder().decode([String: Entry].self, from: data) else { return [:] }
         return items
     }()
+    // Fast local hint for the welcome page. The worker still verifies every digest.
+    var filesPresent: Bool {
+        [voice, editor].allSatisfy { name in
+            guard let entry = Self.catalog[name], !entry.files.isEmpty else { return false }
+            let directory = Runtime.model(name)
+            return entry.files.allSatisfy { filename, meta in
+                let file = directory.appendingPathComponent(filename)
+                let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                return bytes.map(Int64.init) == meta.bytes
+            }
+        }
+    }
+
     var size: String {
         let bytes = [voice, editor].compactMap { Self.catalog[$0]?.bytes }.reduce(0, +)
         return String(format: "%.1f GB", Double(bytes) / 1e9)

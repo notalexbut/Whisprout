@@ -2,22 +2,24 @@ import AppKit
 import Carbon.HIToolbox
 
 enum RecordingStyle: String, CaseIterable {
-    case hold, toggle
+    case automatic, hold, toggle
     var title: String {
         switch self {
+        case .automatic: return tr("自动", "Auto")
         case .hold: return tr("按住说话", "Hold")
         case .toggle: return tr("按一下切换", "Toggle")
         }
     }
     var hint: String {
         switch self {
+        case .automatic: return tr("按住说话，松开输入。轻按一次开始，再按一次结束。", "Hold to talk, or tap once to start and again to finish.")
         case .hold: return tr("按住说话，松开输入。", "Hold to talk. Release to type.")
         case .toggle: return tr("按一次开始录音，再按一次结束并输入。", "Press once to start and again to finish.")
         }
     }
     static func saved(_ defaults: UserDefaults = .standard) -> Self {
         if let raw = defaults.string(forKey: "recordStyle"), let style = Self(rawValue: raw) { return style }
-        return .hold
+        return .automatic
     }
 }
 
@@ -78,7 +80,9 @@ struct Trigger: Codable, Equatable {
 /// Hold follows key-down/up. Toggle records between two complete presses.
 /// Only start once the shortcut is isolated from ordinary command chords.
 final class KeyGesture {
-    var style: RecordingStyle = .hold
+    static let holdThreshold: TimeInterval = 0.32
+    var style: RecordingStyle = .automatic
+    private var pressedAt: TimeInterval = 0
     var start: () -> Bool = { false }
     var stop: () -> Void = {}
     var cancel: () -> Void = {}
@@ -88,10 +92,11 @@ final class KeyGesture {
     private var started = false
     private(set) var latched = false
 
-    func down() {
+    func down(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard !downNow else { return }
         downNow = true
-        guard style == .hold else { return }
+        pressedAt = time
+        guard style != .toggle, !latched else { return }
         let work = DispatchWorkItem { [weak self] in self?.beginPending() }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.025, execute: work)
@@ -101,15 +106,18 @@ final class KeyGesture {
         pending = nil
         started = start()
     }
-    func up() {
+    func up(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard downNow else { return }
+        let tap = style == .toggle || (style == .automatic && time - pressedAt < Self.holdThreshold)
+        let needsStart = pending != nil || style == .toggle
         downNow = false
         pending?.cancel()
         pending = nil
-        if started || latched {
+        if latched || (started && !tap) {
             clear()
             stop()
-        } else if style == .toggle && start() {
+        } else if tap && (started || (needsStart && start())) {
+            started = false
             latched = true
             onLatch()
         }
@@ -175,8 +183,8 @@ final class Keyboard {
                                  nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
               id.signature == Self.signature, id.id == ident else { return OSStatus(eventNotHandledErr) }
         guard recordingKey == nil else { return noErr }
-        if GetEventKind(event) == kEventHotKeyPressed { gesture.down() }
-        else { gesture.up() }
+        if GetEventKind(event) == kEventHotKeyPressed { gesture.down(at: GetEventTime(event)) }
+        else { gesture.up(at: GetEventTime(event)) }
         return noErr
     }
     func listen() {
@@ -206,8 +214,8 @@ final class Keyboard {
         }
         guard let flag = trigger.flag else { return }
         if event.keyCode != trigger.code { gesture.chord(); return }
-        if !flags.contains(flag) { gesture.up() }
-        else if flags == flag { gesture.down() }
+        if !flags.contains(flag) { gesture.up(at: event.timestamp) }
+        else if flags == flag { gesture.down(at: event.timestamp) }
         else { gesture.chord() }
     }
     func reset() { disarm(); gesture.cancel() }

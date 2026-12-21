@@ -39,6 +39,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.isReleasedWhenClosed = false
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
             self?.state.endKeyCapture()
+            self?.state.editingDictionary = false
             self?.state.preferences = false
         }
         panel.title = "Whisprout"
@@ -94,7 +95,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func copyLast() { state.copyLast() }
-    @objc private func preferences() { show(); state.preferences = true }
+    @objc private func preferences() { state.endKeyCapture(); show(); state.preferences = true }
 
     @objc private func show() {
         NSApp.activate(ignoringOtherApps: true)

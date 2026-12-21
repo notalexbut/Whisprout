@@ -4,6 +4,22 @@ import ServiceManagement
 
 enum Phase { case welcome, preparing, ready, recording, processing, failed }
 
+struct DictationEntry: Identifiable {
+    let id = UUID()
+    let text: String
+    let time: Date
+}
+
+struct SessionHistory {
+    private(set) var entries: [DictationEntry] = []
+    mutating func add(_ text: String, at time: Date = Date()) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        entries.insert(DictationEntry(text: text, time: time), at: 0)
+        if entries.count > 20 { entries.removeLast() }
+    }
+    mutating func remove(_ id: UUID) { entries.removeAll { $0.id == id } }
+}
+
 final class Dictation: ObservableObject {
     @Published var language = UserDefaults.standard.string(forKey: "speechLanguage") ?? "" {
         didSet { UserDefaults.standard.set(language, forKey: "speechLanguage") }
@@ -21,7 +37,9 @@ final class Dictation: ObservableObject {
     @Published var phase: Phase = .welcome
     @Published var progress: Double = 0
     @Published var message = ""
-    @Published var last = ""
+    @Published var history = SessionHistory()
+    var last: String { history.entries.first?.text ?? "" }
+    @Published var editingDictionary = false
     @Published var mic = false
     @Published var accessibility = false
     @Published var screen = false
@@ -29,12 +47,12 @@ final class Dictation: ObservableObject {
     @Published var conflict = false
     @Published var level: CGFloat = 0
     @Published var preferences = false
-    @Published private(set) var smart = UserDefaults.standard.object(forKey: "smart") as? Bool ?? true
+    @Published private(set) var smart = false
+    private var rewriteRequested = UserDefaults.standard.bool(forKey: "rewriteWithWindow") {
+        didSet { UserDefaults.standard.set(rewriteRequested, forKey: "rewriteWithWindow") }
+    }
     @Published private(set) var changingEditor = false
     @Published private(set) var editorFailed = false
-    @Published var context = UserDefaults.standard.object(forKey: "context") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(context, forKey: "context") }
-    }
     @Published private(set) var trigger = Trigger.saved()
     @Published var recordStyle = RecordingStyle.saved() {
         didSet {
@@ -72,7 +90,6 @@ final class Dictation: ObservableObject {
     var openMain: () -> Void = {}
 
     var active: Bool { phase == .recording || phase == .processing }
-    var needsScreen: Bool { smart && context && !screen }
     var usable: Bool { phase == .ready && !changingEditor && mic && accessibility && !conflict }
     var mode: String { smart ? tr("智能听写", "Smart dictation") : tr("快速听写", "Quick dictation") }
     var status: String {
@@ -97,7 +114,7 @@ final class Dictation: ObservableObject {
         shortcutUnavailable = !keyboard.configure(trigger)
         keyboard.gesture.style = recordStyle
         keyboard.gesture.start = { [weak self] in
-            guard let self, !(self.preferences && NSApp.isActive), !self.capturingKey, self.typingKey == nil, self.guiding == nil else { return false }
+            guard let self, !((self.preferences || self.editingDictionary) && NSApp.isActive), !self.capturingKey, self.typingKey == nil, self.guiding == nil else { return false }
             self.begin()
             return self.phase == .recording
         }
@@ -187,8 +204,12 @@ final class Dictation: ObservableObject {
         }
         let granted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         if mic != granted { mic = granted }
-        let allowed = smart && context && CGPreflightScreenCaptureAccess()
+        let allowed = (rewriteRequested || smart || guiding == .screen) && CGPreflightScreenCaptureAccess()
         if screen != allowed { screen = allowed }
+        if phase == .ready && !changingEditor {
+            if smart && !screen { setSmart(false) }
+            else if guiding == .screen && screen && !smart { setSmart(true) }
+        }
         let competing = shortcutUnavailable || trigger == .command && NSWorkspace.shared.runningApplications.contains {
             $0.localizedName == "TypeWhisper" && !$0.isTerminated
         }
@@ -216,6 +237,7 @@ final class Dictation: ObservableObject {
     }
 
     func dismissGuide() {
+        if guiding == .screen && !screen { rewriteRequested = false }
         guiding = nil
         UserDefaults.standard.removeObject(forKey: "returnToSetup")
         guide(nil)
@@ -257,32 +279,33 @@ final class Dictation: ObservableObject {
         progress = 0
         phase = .preparing
         message = tr("准备离线运行环境…", "Preparing offline runtime…")
+        screen = rewriteRequested && CGPreflightScreenCaptureAccess()
+        smart = rewriteRequested && screen
         runtime.start(plan, install: install, smart: smart)
     }
 
     func setSmart(_ enabled: Bool) {
-        if phase == .welcome || phase == .failed {
-            smart = enabled
-            UserDefaults.standard.set(enabled, forKey: "smart")
-            return
-        }
         guard phase == .ready, !changingEditor, enabled != smart else { return }
+        rewriteRequested = enabled
+        if enabled {
+            screen = CGPreflightScreenCaptureAccess()
+            guard screen else { requestScreen(); return }
+        }
         stopTest()
         session = UUID()
         changingEditor = true
         smart = enabled
-        UserDefaults.standard.set(enabled, forKey: "smart")
         message = ""
         runtime.configureEditor(enabled)
     }
 
     private func updateEditor(_ reply: Reply) {
         smart = reply.loaded == true
-        UserDefaults.standard.set(smart, forKey: "smart")
+        rewriteRequested = smart
         changingEditor = false
         editorFailed = reply.label != nil
         message = reply.label ?? ""
-        if smart && context { screen = CGPreflightScreenCaptureAccess() }
+        if smart { screen = CGPreflightScreenCaptureAccess() }
     }
 
     func interruptSetup() {
@@ -326,7 +349,7 @@ final class Dictation: ObservableObject {
             let text = reply.text ?? ""
             var notice = reply.label ?? ""
             if reply.fallback == true { notice = tr("已保留原始转录", "Kept original transcript") }
-            else if withImage && reply.visual == false { notice = tr("未取得窗口术语，已使用文本清理", "No window hints. Used text cleanup.") }
+            else if withImage && inFlight?.smart == false && !text.isEmpty { notice = tr("未能截取窗口，已保留原始听写", "Window unavailable. Kept the transcript.") }
             complete(text, notice: notice)
         case "fatal", "exit":
             if phase == .failed { return }
@@ -384,7 +407,7 @@ final class Dictation: ObservableObject {
         starting = true
         phase = .recording
         handsFree = false
-        withImage = smart && context && screen
+        withImage = smart && screen
         showHUD(status)
         return session
     }
@@ -464,8 +487,9 @@ final class Dictation: ObservableObject {
             complete("", notice: tr("录音太短，请再试一次", "Recording too short. Try again."))
             return
         }
+        let useWindow = withImage && pendingJob
         pendingJob = true
-        let clip = VoiceInput(session: token, pcm: pcm, rate: rate, smart: smart, image: nil,
+        let clip = VoiceInput(session: token, pcm: pcm, rate: rate, smart: useWindow, image: nil,
                               language: Vocabulary.languages.contains(language) ? language : nil, terms: hints)
         inFlight = clip
         runtime.submit(clip)
@@ -476,7 +500,7 @@ final class Dictation: ObservableObject {
         timeout?.cancel()
         let deadline = DispatchWorkItem { [weak self] in
             guard let self, self.session == token, self.phase == .processing else { return }
-            if !self.raw.isEmpty { self.last = self.raw }
+            if !self.raw.isEmpty { self.history.add(self.raw) }
             self.cancel()
             self.message = tr("识别超时，可以重新听写", "Timed out. Try again.")
             self.showHUD(self.message)
@@ -546,7 +570,7 @@ final class Dictation: ObservableObject {
         if text.isEmpty {
             message = notice.isEmpty ? tr("没有听清，请再试一次", "No speech detected. Try again.") : notice
         } else {
-            last = text
+            history.add(text)
             deliver(text, to: target, notice: notice, test: false)
             return
         }
@@ -608,8 +632,12 @@ final class Dictation: ObservableObject {
     }
 
     func copyLast() {
-        guard !last.isEmpty else { return }
-        Insertion.copy(last)
+        copyText(last)
+    }
+
+    func copyText(_ text: String) {
+        guard !text.isEmpty else { return }
+        guard Insertion.copy(text) else { showHUD(tr("复制失败", "Copy failed")); return }
         message = tr("已复制", "Copied")
         showHUD(message)
     }

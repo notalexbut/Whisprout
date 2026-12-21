@@ -19,7 +19,9 @@ enum Permission: String {
         switch self {
         case .mic: return tr("听写时录音，在本机识别语音。", "Record speech for on-device dictation.")
         case .access: return tr("监听快捷键，把文字填入光标所在位置。", "Listen for the shortcut and type at your cursor.")
-        case .screen: return tr("每次智能听写时截取前台窗口一次，辅助拼写。", "Use one image of the active window for spelling.")
+        case .screen:
+            return tr("仅智能改写需要此权限。本地小型语言模型会润色听写内容，每次听写会截取当前窗口一次，核对术语拼写。",
+                      "Only Smart Rewrite needs this permission. A small local language model edits your text and checks spelling using one screenshot of the active window per dictation.")
         }
     }
 
@@ -73,6 +75,7 @@ struct GuideContent: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary).help(tr("返回", "Back"))
             }
             Text(permission.title).font(.title2.bold())
+            if permission == .screen { Text(permission.detail).font(.callout).foregroundStyle(.secondary) }
             if permission != .mic {
                 HStack(spacing: 12) {
                     Image(nsImage: BundleIcon.icon).resizable().frame(width: 68, height: 68)
