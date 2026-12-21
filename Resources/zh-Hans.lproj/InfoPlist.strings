@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "按住听写键时在本机识别语音，松开按键后停止录音。";
+"NSScreenCaptureUsageDescription" = "智能听写可截取当前窗口一次，在本机识别术语以校正拼写。";

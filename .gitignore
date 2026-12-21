@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+dist/
+*.app/
+*.dmg
+*.tar.gz
+__pycache__/
+*.py[cod]
+*.wav
+*.aiff
+*.f32
+*.safetensors
+.env
+.venv/

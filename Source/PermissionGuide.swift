@@ -1,0 +1,151 @@
+import SwiftUI
+import AppKit
+
+let runningFromImage = Bundle.main.bundleURL.path.hasPrefix("/Volumes/Whisprout") ||
+    Bundle.main.bundleURL.path.contains("/AppTranslocation/")
+
+enum Permission: String {
+    case mic = "Microphone", access = "Accessibility", screen = "ScreenCapture"
+
+    var title: String {
+        switch self {
+        case .mic: return tr("麦克风", "Microphone")
+        case .access: return tr("辅助功能", "Accessibility")
+        case .screen: return tr("屏幕录制", "Screen Recording")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .mic: return tr("按住快捷键时录音，松开即停止。", "Record only while you hold the shortcut.")
+        case .access: return tr("监听快捷键，把文字填入光标所在位置。", "Listen for the shortcut and type at your cursor.")
+        case .screen: return tr("每次智能听写时截取前台窗口一次，辅助拼写。", "Use one image of the active window for spelling.")
+        }
+    }
+
+    static func required(mic: Bool, access: Bool) -> Permission? {
+        !mic ? .mic : (!access ? .access : nil)
+    }
+}
+
+// Offer the actual bundle as an NSURL file drag, exactly as Finder does.
+final class BundleIcon: NSView, NSDraggingSource {
+    static let icon = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) } ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+    static func dragItem() -> NSDraggingItem {
+        NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
+    }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {
+        let item = Self.dragItem()
+        item.setDraggingFrame(bounds, contents: Self.icon)
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        [.copy, .generic, .link]
+    }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+}
+
+private struct DraggableIcon: NSViewRepresentable {
+    func makeNSView(context: Context) -> BundleIcon {
+        let view = BundleIcon(frame: .zero)
+        view.setAccessibilityElement(true)
+        view.setAccessibilityLabel(tr("将 Whisprout 拖到权限列表", "Drag Whisprout to the permissions list"))
+        return view
+    }
+    func updateNSView(_ nsView: BundleIcon, context: Context) {}
+}
+
+struct GuideContent: View {
+    let permission: Permission
+    let state: Dictation
+    var resize: (CGSize) -> Void = { _ in }
+    @State private var help = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Text("Whisprout").font(.headline).foregroundStyle(pine)
+                Spacer()
+                Button(action: state.dismissGuide) { Image(systemName: "xmark.circle.fill").font(.title3) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help(tr("返回", "Back"))
+            }
+            Text(permission.title).font(.title2.bold())
+            if permission != .mic {
+                HStack(spacing: 12) {
+                    Image(nsImage: BundleIcon.icon).resizable().frame(width: 68, height: 68)
+                        .overlay { DraggableIcon() }
+                    Image(systemName: "arrow.right").font(.title2.bold()).foregroundStyle(pine)
+                    Text(tr("把图标拖进\n设置列表", "Drag into the\nSettings list")).font(.headline)
+                }.frame(maxWidth: .infinity).padding(.vertical, 5)
+                    .background(pine.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+            }
+            Text(permission == .mic ? tr("在列表中打开 Whisprout。", "Turn on Whisprout in the list.") :
+                    tr("已有 Whisprout？直接打开开关即可。", "Already listed? Just turn on Whisprout."))
+            Text(tr("若系统询问，请选「退出并重新打开」。进度会自动恢复。",
+                    "If prompted, choose Quit & Reopen. Setup will resume."))
+                .foregroundStyle(.secondary).font(.callout)
+            if help {
+                Divider()
+                Text(permission == .mic ?
+                     tr("若没有条目，请重新打开 App 并允许麦克风。", "If missing, reopen the app and allow the microphone.") :
+                     tr("升级后仍不生效？移除列表中旧的 Whisprout，再拖入此图标。也可点＋选择当前 App。",
+                        "After an update, remove the old Whisprout entry and drag again, or use + to select this app."))
+                if permission != .mic {
+                    Button(tr("在访达中显示", "Show in Finder")) {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }
+                }
+            }
+            HStack {
+                Button(help ? tr("收起", "Less") : tr("遇到问题？", "Need help?")) { help.toggle() }
+                    .buttonStyle(.plain).foregroundStyle(pine)
+                Spacer()
+                Button(tr("打开设置", "Open Settings")) {
+                    switch permission {
+                    case .mic: state.requestMic()
+                    case .access: state.requestAccess()
+                    case .screen: state.requestScreen()
+                    }
+                }
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+            .padding(18).frame(width: 262).background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+            .background(GeometryReader { proxy in
+                Color.clear.onChange(of: proxy.size) { _, size in resize(size) }
+            }).preferredColorScheme(.light)
+    }
+}
+
+final class PermissionGuide {
+    private var panel: NSPanel?
+    func hide() { panel?.orderOut(nil); panel = nil }
+    func show(_ permission: Permission, state: Dictation) {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        p.backgroundColor = .clear
+        p.isOpaque = false
+        p.isMovableByWindowBackground = true
+        p.hidesOnDeactivate = false
+        p.hasShadow = true
+        p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let view = NSHostingView(rootView: GuideContent(permission: permission, state: state) { [weak p] size in
+            guard let p else { return }
+            var rect = p.frame
+            rect.origin.y += rect.height - size.height
+            rect.size = size
+            p.setFrame(p.constrainFrameRect(rect, to: p.screen), display: true)
+        })
+        p.contentView = view
+        p.setContentSize(view.fittingSize)
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
+            let frame = screen.visibleFrame
+            p.setFrameOrigin(NSPoint(x: frame.minX + 16, y: frame.midY - p.frame.height / 2))
+        }
+        p.orderFrontRegardless()
+        panel = p
+    }
+}
