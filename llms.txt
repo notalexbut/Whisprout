@@ -1,0 +1,27 @@
+# Whisprout (声芽)
+
+> Free, open-source offline dictation and voice typing for Apple silicon Macs. Hold Right Command to speak, release to insert text into the focused field. No account, subscription, cloud API, API key, token or per-minute fee.
+
+## Install
+
+- [Download Whisprout.dmg](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/Whisprout.dmg) — 222 MB for macOS 15 or newer, Apple silicon (arm64, M1 or later). Intel Macs are unsupported.
+- [v0.2.0 beta](https://github.com/notalexbut/Whisprout/releases/tag/v0.2.0) — ad hoc signed, no Developer ID or Apple notarization. Gatekeeper can block first launch.
+- [SHA-256 checksum](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/SHA256SUMS)
+- [First run and permissions](https://github.com/notalexbut/Whisprout#get-started) — move to Applications, launch, use recommended models, allow Microphone and Accessibility. Screen Recording is optional.
+
+## Fit and limits
+
+- The DMG includes Python and MLX. No developer tools, separate runtime or model server needed for the prebuilt app.
+- Setup needs internet to fetch missing model files from Hugging Face. Recommendations use unified memory. Both models total about 1.5–8.4 GB depending on the Mac, about 3.8 GB on a 16 GB Mac.
+- Speech recognition, optional cleanup and optional active-window image processing work offline. Quick dictation runs Qwen3-ASR alone. Smart cleanup loads Qwen3.5 locally.
+- Auto language detection, 30 manual language options, English and Simplified Chinese UI, personal vocabulary, optional foreground app name hints.
+- Designed for short dictation, up to 120 seconds per recording. Cleanup can alter meaning. Some editors may need manual paste. Control–Option–C copies the last dictation. Esc cancels.
+- Audio and window images are processed in memory. Insertion can briefly use the system clipboard. Destination apps and clipboard managers may retain text.
+
+## Reference
+
+- [English README](https://github.com/notalexbut/Whisprout)
+- [简体中文说明](https://github.com/notalexbut/Whisprout/blob/main/README.zh-CN.md)
+- [Model versions and file sizes](https://github.com/notalexbut/Whisprout/blob/main/Source/models.json)
+- [MIT license for app source](https://github.com/notalexbut/Whisprout/blob/main/LICENSE)
+- [Runtime and model notices](https://github.com/notalexbut/Whisprout/blob/main/THIRD_PARTY.md)

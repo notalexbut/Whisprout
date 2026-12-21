@@ -1,52 +1,106 @@
-# Whisprout
+# Whisprout · Free offline voice typing for Mac
 
-Local push-to-talk dictation for Apple Silicon Macs. Hold **Right Command** in a text field and release to type. Whisprout runs Qwen3-ASR and optional Qwen3.5 cleanup on device.
+**Hold Right ⌘ to talk. Release to type.** Reply to a message, write a note or dictate a prompt without leaving the text field. Whisprout turns speech into text on your Mac, even with Wi-Fi off after setup.
 
-[Download v0.2.0 beta](https://github.com/notalexbut/Whisprout/releases/tag/v0.2.0) · [简体中文](README.zh-CN.md) · [Build from source](#build-from-source)
+**[Download Whisprout for Mac ↓](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/Whisprout.dmg)** &nbsp; · &nbsp; [v0.2.0 beta](https://github.com/notalexbut/Whisprout/releases/tag/v0.2.0) &nbsp; · &nbsp; [简体中文](README.zh-CN.md) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
-**macOS 15+ · Apple Silicon only · No Apple notarization.** This beta uses an ad hoc signature. macOS may block first launch or ask for permissions again after an update. Verify the release checksum and review [Apple’s guidance](https://support.apple.com/en-us/102445) before deciding whether to open it. Keep Gatekeeper enabled.
+Apple silicon (M1 or later) · macOS 15+ · 222 MB DMG · [MIT license](LICENSE)
 
-## First run
+<img align="right" src="Docs/en-ready.png" width="282" alt="Whisprout on Mac with Smart cleanup on, Window context off and a Copy button for the last dictation">
 
-<img align="right" src="Docs/en-guide.png" width="234" alt="Floating Accessibility guide with draggable Whisprout icon">
+## Free, even for daily dictation
 
-1. Quit any older copy from the menu bar. Open **Whisprout.dmg**, drag Whisprout to **Applications** and launch it there.
-2. Choose **Use recommended models**. Missing files download from Hugging Face. Setup checks the model files and warms up the engine.
-3. Allow the microphone. Open Accessibility settings from Whisprout. Switch it on if listed, or drag the floating icon into the list. If drag is unavailable, click **+** and select the installed app.
-4. Once ready, hold **Right ⌘** to speak. **Esc** cancels. **Control–Option–C** copies your last dictation. If TypeWhisper uses the same shortcut, quit it or choose another key in Preferences.
+**No signup, subscription, cloud API, API key or access token.** Your Mac’s built-in microphone works. The app includes its own runtime. You don’t need Terminal, Python or a separate model manager.
 
-Window context is optional. You can skip Screen Recording and still use cleanup. If macOS requests **Quit & Reopen**, accept it. Whisprout remembers your setup and checks permissions on relaunch. If an old permission entry stops working after an upgrade, remove only the old Whisprout entry and drag the installed copy back in.
+Whisprout recommends models for your Mac and downloads them during setup. After that, speech recognition and optional text cleanup run offline. There’s no per-minute charge.
+
+## What gets typed
+
+| | Local dictation example |
+| --- | --- |
+| Before cleanup | I think. Ah, I think we should ship the beta on Friday. |
+| With cleanup | I think we should ship the beta on Friday. |
+
+Actual output from a local test with synthetic speech, with window context off. [See a Chinese example](README.zh-CN.md#听写效果).
 
 <br clear="right">
 
-## Local models
+## Get started
 
-The recommendation uses total unified memory. It does not benchmark your Mac. You can select either model manually. Q4, Q6 and Q8 denote 4-, 6- and 8-bit quantization.
+> **Beta notice** · This build is ad hoc signed, without Apple Developer ID or notarization. macOS may block it. Check the [SHA-256 checksum](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/SHA256SUMS) and follow [Apple’s guidance](https://support.apple.com/en-us/102445) only if you trust the source. Keep Gatekeeper enabled.
 
-| Unified memory | Qwen3-ASR | Qwen3.5 vision and cleanup |
-| --- | --- | --- |
-| Below 16 GB | 0.6B Q6 | 0.8B Q4 |
-| 16 to <24 GB | 1.7B Q6 | 2B Q4 |
-| 24 to <32 GB | 1.7B Q6 | 4B Q4 |
-| 32 to <48 GB | 1.7B Q8 | 4B Q4 |
-| 48 GB and up | 1.7B Q8 | 9B Q4 |
+<img align="right" src="Docs/en-guide.png" width="210" alt="Floating guide with a Whisprout icon you can drag into the macOS Accessibility list">
 
-- **Smart cleanup** defaults on for new users. Turning it off unloads the editor and disables screenshots. Quick dictation only loads the speech model. Setup prepares both selected models for offline use.
-- **Language** defaults to automatic, useful for mixed-language speech. Set a fixed language in Preferences if short phrases are misidentified. The interface follows macOS in English or Simplified Chinese.
-- **Vocabulary** uses up to 32 unique terms, one per line, plus the active app name unless disabled. Hints work in both modes. They can bias recognition and do not guarantee spelling.
-- **Window context** uses a single active-window image per dictation for spelling hints when enabled and authorized. Private information can appear in that window. Turn it off for sensitive work.
+1. **Install.** Open the [DMG](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/Whisprout.dmg), drag Whisprout to **Applications**, then open it there. Quit any older copy first.
+2. Click **Use recommended models**. On a 16 GB Mac, the two models total about 3.8 GB. Setup downloads missing files from Hugging Face. You can grant access while it runs.
+3. **Allow Microphone and Accessibility.** Turn on Whisprout in the list or drag the floating icon into it. You can skip Screen Recording and still use Smart cleanup.
 
-## Storage and limitations
+When you see **Smart dictation ready**, click a text field in Notes, hold **Right ⌘**, say a sentence and release. Keep the cursor there until the text appears.
 
-Model setup can reuse matching local Hugging Face or TypeWhisper caches. It verifies pinned file sizes and digests and fetches missing files. An interrupted setup can resume after reopening. The app includes its own Python runtime and MLX dependencies. Allow space for the model size shown in setup and about 1 GB extra for the runtime.
+<br clear="right">
 
-Inference runs locally over private pipes. There is no account or cloud transcription service. Whisprout keeps the last transcript in memory until cleared or quit. It does not write audio or screenshots to a file. Preferences and dictionary persist locally. Model and runtime files live under `~/Library/Application Support/Whisprout`. Insertion may briefly use the system clipboard, so clipboard managers can retain text. Check the result before sending it.
+| Want to… | How |
+| --- | --- |
+| Cancel a dictation | Press **Esc** |
+| Recover text if insertion failed | Press **⌃⌥C** to copy, then **⌘V** to paste |
+| Change the shortcut | Preferences → Hold to talk → Right ⌥ or Left ⌃ |
+| Check an unfamiliar editor | Preferences → Test insertion, then click an empty field |
 
-Dictation is capped at two minutes. Web editors vary in their support for Accessibility. Use **Test insertion** in Preferences with a blank field, or **Copy last** to recover text. Screenshots and cleanup can make mistakes. First-run Gatekeeper behavior, permission lists and restart prompts vary by macOS version. The beta has been tested locally on an M1 Pro with 16 GB. Other configurations need feedback.
+## Choose how much help you want
+
+- **Quick dictation** runs Qwen3-ASR alone. Turn off **Smart cleanup** to unload the editor, free memory and stop window capture.
+- **Smart cleanup** is on by default. A local Qwen3.5 model can remove fillers and repeated phrases. Check dates, names and corrections before sending. If preserving exact wording or mixed languages matters, try Quick dictation. Cleanup can change meaning or translate part of a sentence.
+- **Window context** is optional. With Screen Recording permission, Whisprout can take one image of the active window per smart dictation to help spell visible names and code identifiers. Leave it off for sensitive content.
+- **Personal dictionary** works in either mode. Add up to 32 terms such as product names, one per line, up to 64 characters each. The active app’s name is also a spelling hint unless you turn that off. Neither feature needs a screenshot.
+- **Multilingual voice typing** defaults to automatic language detection. Try it for Chinese and English in the same sentence. If short phrases are misidentified, choose one of 30 language options in Preferences. The interface follows macOS in English or Simplified Chinese.
+
+## Common questions
+
+<details>
+<summary><strong>How much space do I need? Which models run on my Mac?</strong></summary>
+
+Whisprout uses total unified memory to recommend a pair. You can pick models manually. Setup prepares both for offline switching, even if you plan to start in Quick mode. Allow about 1 GB extra for the bundled runtime in addition to the app and models.
+
+| Unified memory | Qwen3-ASR | Qwen3.5 vision and cleanup | Model files |
+| --- | --- | --- | --- |
+| Below 16 GB | 0.6B Q6 | 0.8B Q4 | 1.5 GB |
+| 16 to under 24 GB | 1.7B Q6 | 2B Q4 | 3.8 GB |
+| 24 to under 32 GB | 1.7B Q6 | 4B Q4 | 5.1 GB |
+| 32 to under 48 GB | 1.7B Q8 | 4B Q4 | 5.5 GB |
+| 48 GB and up | 1.7B Q8 | 9B Q4 | 8.4 GB |
+
+Q4, Q6 and Q8 mean 4-, 6- and 8-bit quantization. File sizes are rounded, based on the [model catalog](Source/models.json). The app can reuse verified copies in supported Hugging Face and TypeWhisper caches. Local testing used an M1 Pro with 16 GB.
+
+</details>
+
+<details>
+<summary><strong>What stays on my Mac?</strong></summary>
+
+Whisprout processes audio, window images and transcripts locally through private pipes. It does not write audio or screenshots to files. The last dictation stays in memory until replaced, cleared or the app quits. Preferences and vocabulary persist locally. Model and runtime files live under `~/Library/Application Support/Whisprout`.
+
+Insertion may briefly use the system clipboard. Clipboard managers can retain text, and the app you dictate into handles the inserted text according to its own settings.
+
+</details>
+
+<details>
+<summary><strong>What if permissions or the shortcut don’t work?</strong></summary>
+
+Use **+** to select the installed app if the list won’t accept a drop. If macOS asks to **Quit & Reopen**, accept it. Setup resumes on relaunch. After an update, you may need to remove the old Whisprout permission entry and add the installed copy again.
+
+Quit TypeWhisper if it uses the same key, or change the shortcut. Dictation is limited to two minutes per recording. Some web editors don’t confirm insertion. Use **Copy** to recover the last result.
+
+</details>
+
+<details>
+<summary><strong>How can I verify the download?</strong></summary>
+
+Download [SHA256SUMS](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/SHA256SUMS) into the same folder as the DMG. In that folder, run `shasum -a 256 -c SHA256SUMS`. Expect `Whisprout.dmg: OK`. This checks file integrity. The beta has no Apple notarization.
+
+</details>
 
 ## Build from source
 
-Install Apple Command Line Tools and [uv](https://docs.astral.sh/uv/). Use an Apple Silicon Mac. The build fetches CPython 3.12.12 and the packages in `requirements.txt`. No model weights or developer certificate are required to build.
+The [Mac download](https://github.com/notalexbut/Whisprout/releases/download/v0.2.0/Whisprout.dmg) is ready to install. To build the native SwiftUI app yourself, install Apple Command Line Tools and [uv](https://docs.astral.sh/uv/) on Apple silicon.
 
 ```sh
 git clone https://github.com/notalexbut/Whisprout.git
@@ -56,12 +110,12 @@ bash build.sh dist
 bash dmg.sh dist
 ```
 
-Choose an empty destination when rebuilding. The result is `dist/Whisprout.dmg`. Run `shasum -a 256 -c SHA256SUMS` beside the downloaded DMG and checksum file. GitHub Actions packages a DMG on manual runs and publishes a prerelease for version tags.
+Use an empty output directory. The build downloads CPython 3.12.12 and the [pinned MLX dependencies](requirements.txt), then creates `dist/Whisprout.dmg`. It needs no model weights or developer certificate. GitHub Actions builds a DMG on manual runs and publishes a prerelease for version tags.
 
-`bash test.sh` checks recommendations, supported models, permission ordering, drag payloads, saved setup state, vocabulary, language encoding and insertion matching. For a local inference smoke test, install the 16 GB model pair, ensure Samantha and Tingting voices are available, then run
+The test suite checks model recommendations, permissions routing, drag payloads, setup state, vocabulary, language encoding and insertion matching. With the 16 GB model pair and the Samantha and Tingting system voices installed, run this local inference smoke test.
 
 ```sh
 "$HOME/Library/Application Support/Whisprout/Runtime-1/python/bin/python3.12" -I -B Tests/engine_check.py
 ```
 
-[MIT](LICENSE) for Whisprout. [Third-party notices](THIRD_PARTY.md) cover the bundled runtime and model sources.
+[Agent reference](llms.txt) · [Report an issue](https://github.com/notalexbut/Whisprout/issues) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
