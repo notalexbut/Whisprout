@@ -30,6 +30,6 @@
 - [MIT license for app source](https://github.com/notalexbut/Whisprout/blob/main/LICENSE)
 - [Runtime and model notices](https://github.com/notalexbut/Whisprout/blob/main/THIRD_PARTY.md)
 
-## Author
+## Contact
 
-[@notalexbut](https://github.com/notalexbut) · [alex.pu.pub@gmail.com](mailto:alex.pu.pub@gmail.com)
+[@notalexbut](https://github.com/notalexbut) · [Issues](https://github.com/notalexbut/Whisprout/issues)
