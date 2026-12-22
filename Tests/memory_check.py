@@ -11,8 +11,8 @@ import tempfile
 import time
 import wave
 
-base = Path(sys.executable).parents[3]
-sys.path.insert(0, str(base / "Runtime-1/deps"))
+base = Path.home() / "Library/Application Support/Whisprout"
+sys.path.insert(0, str(Path(sys.executable).parents[2] / "deps"))
 from PIL import Image, ImageDraw
 engine = Path(__file__).resolve().parents[1] / "Source/engine.py"
 voice = "Qwen3-ASR-1.7B-6bit"

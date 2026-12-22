@@ -1,4 +1,4 @@
-"""Run with the app's extracted python -I after the recommended 16 GB setup."""
+"""Run with the app's bundled Python -I after the recommended 16 GB setup."""
 import array
 import base64
 import io
@@ -9,7 +9,7 @@ import sys
 import tempfile
 import wave
 
-support = Path(sys.executable).parents[3]
+support = Path.home() / "Library/Application Support/Whisprout"
 sys.path.insert(0, str(Path(sys.executable).parents[2] / "deps"))
 from PIL import Image, ImageDraw
 

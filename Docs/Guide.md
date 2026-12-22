@@ -10,7 +10,7 @@ To update, double-click **Install Whisprout** in the new DMG and choose **Update
 
 After launch, Whisprout tries to eject the matching disk image. If it’s busy, eject it later in Finder. The downloaded file stays on your Mac. If macOS blocks the first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445).
 
-Allow Microphone for recording and Accessibility for the shortcut and text insertion. If Whisprout is missing from Accessibility, drag the icon from the floating guide into the list. Screen Recording is only needed for Smart Rewrite.
+Click **Start setup** to download any missing models. Allow Microphone for recording and Accessibility for the shortcut and text insertion. On some macOS versions, the switch appears under **Privacy & Security → Device Control and Data Access**. If Whisprout is missing from the list, drag the icon from the floating guide into the list. Screen Recording is only needed for Smart Rewrite.
 
 ## One shortcut, two ways to record
 
@@ -33,7 +33,7 @@ The home screen estimates memory used by the loaded models. Turning Smart Rewrit
 <details>
 <summary><strong>How much space do I need? Which models run on my Mac?</strong></summary>
 
-Whisprout uses total unified memory to recommend a pair. You can pick models manually. Setup prepares both for offline switching, even if you plan to start in Quick mode. Allow about 1 GB extra for the bundled runtime in addition to the app and models.
+Whisprout uses total unified memory to recommend a pair. You can pick models manually. Setup prepares both for offline switching, even if you plan to start in Quick mode. Allow about 1 GB for the installed app, which includes its runtime, plus the model files below.
 
 | Unified memory | Qwen3-ASR | Qwen3.5 Smart Rewrite | Model files |
 | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Insertion may briefly use the system clipboard. Clipboard managers can retain te
 
 After an update, Whisprout skips permissions that still work. In Accessibility or Screen Recording, turn on the existing entry first. If it’s already on, toggle it off and back on. If that fails, select Whisprout, click **−**, then drag the icon from the guide and turn it on. If macOS asks to **Quit & Reopen**, accept it. Setup resumes on relaunch.
 
-Quit TypeWhisper if it uses the same key, or change the shortcut. Dictation is limited to two minutes per recording. Some web editors don’t confirm insertion. Use **Copy** to recover the last result.
+Quit TypeWhisper if it uses the same key, or change the shortcut. Dictation is limited to two minutes per recording. Some web editors don’t confirm insertion. Press **⌃⌥C** to copy the last result and **⌘V** to paste it.
 
 </details>
 
@@ -86,10 +86,10 @@ bash dmg.sh dist
 
 Use an empty output directory. The build downloads CPython 3.12.12 and the [pinned MLX dependencies](../requirements.txt), then creates `dist/Whisprout.dmg`. It needs no model weights or developer certificate. GitHub Actions builds test artifacts. The public DMG is signed and notarized separately.
 
-The test suite checks model recommendations, shortcut gestures, permissions routing, drag payloads, setup state, vocabulary, language encoding and insertion matching. With the 16 GB model pair and the Samantha and Tingting system voices installed, run this local inference smoke test.
+To test local inference with the signed release, install the 16 GB model pair and the Samantha and Tingting system voices. From the repository root, run
 
 ```sh
-"$HOME/Library/Application Support/Whisprout/Runtime-1/python/bin/python3.12" -I -B Tests/engine_check.py
+/Applications/Whisprout.app/Contents/Resources/Runtime/python/bin/python3.12 -I -B Tests/engine_check.py
 ```
 
 [Report an issue](https://github.com/notalexbut/Whisprout/issues) · [Third-party notices](../THIRD_PARTY.md)
