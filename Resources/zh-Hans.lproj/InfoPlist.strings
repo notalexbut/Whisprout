@@ -1,2 +1,4 @@
+"CFBundleDisplayName" = "声芽";
+"CFBundleName" = "声芽";
 "NSMicrophoneUsageDescription" = "在本机识别语音。可按住快捷键录音，也可按一次开始，再按一次结束。";
 "NSScreenCaptureUsageDescription" = "智能改写使用本地小型语言模型去掉语气词、补上标点。仅在开启时，每次听写会截取当前窗口一次，核对术语拼写。";

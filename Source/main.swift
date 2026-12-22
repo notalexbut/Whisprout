@@ -1,18 +1,31 @@
 import SwiftUI
 import AppKit
 
-final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private var state: Dictation!
     private var window: NSWindow!
     private var statusItem: NSStatusItem!
     private let assistant = PermissionGuide()
     private var hud: NSPanel?
     private var hide: DispatchWorkItem?
+    private var installer: Installer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if Installation.isInstaller(Bundle.main.bundleURL) {
+            let installer = Installer()
+            self.installer = installer
+            window = installer.makeWindow(delegate: self)
+            installer.check()
+            show()
+            return
+        }
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        if let existing = others.first(where: { $0 != .current && $0.isFinishedLaunching }) {
+        if let existing = others.first(where: {
+            $0 != .current && $0.isFinishedLaunching && $0.bundleURL.map(Installation.isInstaller) == false
+        }) {
             existing.activate(options: [])
+            DistributedNotificationCenter.default().postNotificationName(Installer.reopen,
+                object: String(existing.processIdentifier), userInfo: nil, deliverImmediately: true)
             NSApp.terminate(nil)
             return
         }
@@ -27,8 +40,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.openMain = { [weak self] in self?.show() }
         state.showHUD = { [weak self] title in self?.overlay(title) }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Whisprout")
-        statusItem.button?.toolTip = tr("Whisprout · 声芽", "Whisprout")
+        statusItem.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: appDisplayName)
+        statusItem.button?.toolTip = appDisplayName
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -42,7 +55,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.state.editingDictionary = false
             self?.state.preferences = false
         }
-        panel.title = "Whisprout"
+        panel.title = appDisplayName
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.backgroundColor = NSColor(name: nil) { appearance in
@@ -54,16 +67,47 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.contentView = NSHostingView(rootView: Home(state: state))
         panel.center()
         window = panel
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showInstalled(_:)),
+            name: Installer.reopen, object: String(ProcessInfo.processInfo.processIdentifier))
         let returning = UserDefaults.standard.bool(forKey: "returnToSetup")
         UserDefaults.standard.removeObject(forKey: "returnToSetup")
-        if !runningFromImage {
-            if let pending = Plan.pending { state.prepare(pending) }
-            else if let plan = Plan.saved { state.prepare(plan, install: false) }
-        }
-        if returning || runningFromImage || Plan.pending != nil || Plan.saved == nil || !state.login || !state.accessibility || !state.mic || state.conflict { show() }
+        if let pending = Plan.pending { state.prepare(pending) }
+        else if let plan = Plan.saved { state.prepare(plan, install: false) }
+        if returning || Plan.pending != nil || Plan.saved == nil || !state.login || !state.accessibility || !state.mic || state.conflict { show() }
+        finishInstall()
     }
 
+    // Only the Applications copy may eject its matching installer. A handoff
+    // hint can narrow the search, never authorize a different volume.
+    private func finishInstall(volume: String? = nil) {
+        let job = Installation.current
+        guard job.source.path == job.destination.path else { return }
+        let hint = volume.flatMap { value -> URL? in
+            guard value.hasPrefix("/Volumes/") else { return nil }
+            return URL(fileURLWithPath: value, isDirectory: true)
+        }
+        InstallImage.afterLaunch(installed: job.source, preferred: hint)
+    }
+
+    @objc private func showInstalled(_ notification: Notification) {
+        show()
+        finishInstall(volume: notification.userInfo?["volume"] as? String)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        installer?.inProgress == true ? .terminateCancel : .terminateNow
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { installer?.inProgress != true }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { installer != nil }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let installer {
+            if installer.step != .checking { installer.check() }
+        } else {
+            finishInstall()
+        }
         show()
         return true
     }
@@ -86,11 +130,30 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         item("\(state.status)  ·  \(state.trigger.title)", nil, false)
         menu.addItem(.separator())
+        let deviceItem = NSMenuItem(title: InputDevice.title, action: nil, keyEquivalent: "")
+        let choices = NSMenu(title: InputDevice.title)
+        choices.autoenablesItems = false
+        let options = state.inputOptions
+        for option in options {
+            let entry = NSMenuItem(title: option.name, action: #selector(selectInput(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = option.id
+            entry.state = option.id == state.inputUID ? .on : .off
+            entry.isEnabled = option.available && !state.active
+            choices.addItem(entry)
+            if option.id.isEmpty && options.count > 1 { choices.addItem(.separator()) }
+        }
+        deviceItem.submenu = choices
+        menu.addItem(deviceItem)
         item(tr("复制上一次听写    ⌃⌥C", "Copy last dictation    ⌃⌥C"), #selector(copyLast), !state.last.isEmpty)
-        item(tr("打开 Whisprout", "Open Whisprout"), #selector(show))
-        item(tr("设置…", "Settings…"), #selector(preferences), !state.active && !runningFromImage && state.phase != .preparing)
+        item(tr("打开声芽", "Open Whisprout"), #selector(show))
+        item(tr("设置…", "Settings…"), #selector(preferences), !state.active && state.phase != .preparing)
         menu.addItem(.separator())
-        item(tr("退出 Whisprout", "Quit Whisprout"), #selector(quit))
+        item(tr("退出声芽", "Quit Whisprout"), #selector(quit))
+    }
+
+    @objc private func selectInput(_ sender: NSMenuItem) {
+        if let uid = sender.representedObject as? String { state.selectInput(uid) }
     }
 
     @objc private func quit() { NSApp.terminate(nil) }

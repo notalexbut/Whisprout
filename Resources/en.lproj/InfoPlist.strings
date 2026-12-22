@@ -1,2 +1,4 @@
+"CFBundleDisplayName" = "Whisprout";
+"CFBundleName" = "Whisprout";
 "NSMicrophoneUsageDescription" = "Record speech for local dictation. Hold the shortcut or press it once to start and again to stop.";
 "NSScreenCaptureUsageDescription" = "Smart Rewrite uses a small language model on your Mac to remove filler words and add punctuation. Only when enabled, it takes one screenshot of the active window per dictation to check spelling.";

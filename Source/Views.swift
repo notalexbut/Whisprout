@@ -65,7 +65,7 @@ struct Home: View {
     private var setup: Bool {
         [.welcome, .failed, .preparing].contains(state.phase) || (state.phase == .ready && required != nil)
     }
-    private var intro: Bool { state.phase == .welcome && !runningFromImage }
+    private var intro: Bool { state.phase == .welcome }
     private func settings(_ models: Bool = false) {
         state.endKeyCapture()
         startAtModels = models
@@ -80,13 +80,18 @@ struct Home: View {
                 VStack(spacing: 16) {
                     HStack {
                         Image(systemName: "leaf.fill").foregroundStyle(pine)
-                        Text("Whisprout").font(.system(size: 16, weight: .bold, design: .rounded))
+                        Text(appDisplayName).font(.system(size: 16, weight: .bold, design: .rounded))
                         Spacer()
+                        if !setup, !state.changingEditor, let memory = state.modelMemory {
+                            Text(memory).font(.callout).foregroundStyle(quiet)
+                                .help(tr("模型加载后的估算值，不含运行环境、缓存或听写时的临时内存。",
+                                         "Estimated after loading. Excludes the runtime, cache and temporary memory used during dictation."))
+                        }
                         Button { settings() } label: {
                             Image(systemName: "gearshape").font(.system(size: 17)).frame(width: 30, height: 30).contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(quiet)
                             .accessibilityLabel(tr("设置", "Settings")).help(tr("设置", "Settings"))
-                            .disabled(state.active || state.changingEditor || runningFromImage || state.phase == .preparing)
+                            .disabled(state.active || state.changingEditor || state.phase == .preparing)
                             .keyboardShortcut(",", modifiers: .command)
                     }
                     if setup {
@@ -118,21 +123,20 @@ struct Home: View {
             Button(tr("使用 \(key.title)", "Use \(key.title)")) { state.chooseTrigger(key) }
             Button(tr("取消", "Cancel"), role: .cancel) { state.typingKey = nil }
         } message: { key in
-            Text(tr("Whisprout 运行时，\(key.title) 会在其他应用中触发听写，无法正常打出该字符。建议使用组合键。",
+            Text(tr("声芽运行时，\(key.title) 会在其他应用中触发听写，无法正常打出该字符。建议使用组合键。",
                     "While Whisprout runs, \(key.title) will trigger dictation instead of typing that character in other apps. A combination avoids this."))
         }
     }
 
     private var headline: String {
-        if runningFromImage { return tr("先移到应用程序", "Move to Applications") }
         if intro { return tr("在 Mac 上用声音打字", "Type with your voice") }
         if setup && state.phase == .ready { return tr("完成授权", "Finish setup") }
         return state.status
     }
     @ViewBuilder private var subtitle: some View {
         if intro {
-            Text(tr("支持 30 种语言，中英文可以混在一句话里说。",
-                    "Dictate in 30 languages. Mix Chinese and English in one sentence."))
+            Text(tr("支持 30 种语言，可混合多种语言听写。",
+                    "30 languages supported. Mix languages as you speak."))
                 .foregroundStyle(quiet).multilineTextAlignment(.center).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         } else if setup {
             if state.phase == .preparing || state.phase == .ready {
@@ -143,38 +147,36 @@ struct Home: View {
     }
 
     @ViewBuilder private var setupView: some View {
-        if runningFromImage {
-            Text(tr("把 Whisprout 拖到 Applications 文件夹，然后退出此副本。", "Drag Whisprout into Applications, then quit this copy."))
-                .multilineTextAlignment(.center)
-            Button(tr("在访达中显示并退出", "Show in Finder and quit")) {
-                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                NSApp.terminate(nil)
-            }.buttonStyle(MainAction())
-        } else if state.phase == .welcome || state.phase == .failed {
+        if state.phase == .welcome || state.phase == .failed {
+            let local = state.plan.filesPresent
+            let recommended = state.plan == .recommended()
             Card {
-                HStack {
-                    Text(Plan.computer).fontWeight(.medium)
-                    Spacer()
-                    Text(state.plan.size + tr(" 模型", " of models")).foregroundStyle(quiet)
-                }.frame(height: 43)
+                setupRow(local ? "checkmark.circle" : "arrow.down.circle",
+                         local ? tr("已找到本地模型", "Models found on this Mac") :
+                            (recommended ? tr("已为这台 Mac 选好模型", "Models chosen for your Mac") :
+                                           tr("使用你选择的模型", "Using your selected models")),
+                         local ? tr("验证后即可使用，无需重复下载。", "We’ll check the files and reuse them.") :
+                            tr("只下载缺少的文件，之后可以离线听写。", "We’ll download missing files so you can dictate offline."))
                 Divider()
-                modelRow("waveform", tr("语音识别", "Speech"), state.plan.voice)
-                Divider()
-                modelRow("sparkles", tr("智能改写", "Smart Rewrite"), state.plan.editor)
+                if required == nil {
+                    setupRow("checkmark.shield", tr("权限已就绪", "Permissions ready"),
+                             tr("麦克风和辅助功能都已开启，无需重新授权。",
+                                "Microphone and Accessibility are already enabled."))
+                } else if state.mic || state.accessibility, let required {
+                    setupRow("lock.shield", tr("只需开启\(required.title)", "Allow \(required.title)"), required.detail)
+                } else {
+                    setupRow("lock.shield", tr("允许听写所需的权限", "Allow dictation access"),
+                             tr("麦克风用来听写，辅助功能用来输入文字。",
+                                "The microphone picks up your voice. Accessibility types the text at your cursor."))
+                }
             }
             if state.phase == .failed {
                 Text(state.message).lineLimit(3).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-            } else {
-                Text(state.plan.filesPresent ?
-                     tr("已找到本地模型，校验通过后直接使用。请允许麦克风和辅助功能。", "Local models found. Setup will verify them and ask for Microphone and Accessibility access.") :
-                     tr("仅下载缺少的模型。听写需要麦克风和辅助功能权限。", "Only missing models will download. Allow Microphone and Accessibility for dictation."))
-                    .font(.callout).foregroundStyle(quiet).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            Button(state.phase == .failed ? tr("重新准备", "Retry setup") : (state.plan == .recommended() ? tr("使用推荐配置", "Use recommended models") : tr("使用当前配置", "Use selected models"))) {
+            Button(state.phase == .failed ? tr("重新准备", "Retry setup") : tr("开始设置", "Start setup")) {
                 state.startSetup(state.plan)
             }.buttonStyle(MainAction())
-            Button(tr("手动选择模型", "Choose models manually")) { settings(true) }.buttonStyle(.plain).foregroundStyle(pine)
+            Button(tr("查看或更改模型", "View or change models")) { settings(true) }.buttonStyle(.plain).foregroundStyle(pine)
         } else {
             Card {
                 step(.mic, granted: state.mic)
@@ -213,13 +215,15 @@ struct Home: View {
         }.frame(height: 63)
     }
 
-    private func modelRow(_ symbol: String, _ title: String, _ model: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(pine).frame(width: 20)
-            Text(title).fontWeight(.medium)
-            Spacer()
-            Text(Plan.pretty(model)).foregroundStyle(quiet).font(.system(size: 13, design: .rounded))
-        }.frame(height: 44)
+    private func setupRow(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 13) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(pine).frame(width: 24)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).fontWeight(.semibold)
+                Text(detail).font(.callout).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }.padding(.vertical, 14)
     }
 
 }
@@ -256,6 +260,18 @@ private struct Dashboard: View {
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(ink.opacity(0.12)))
                     }.buttonStyle(.plain).help(tr("按下一个键或组合键", "Record a key or combination"))
                 }.frame(minHeight: 74)
+                Divider()
+                HStack(spacing: 12) {
+                    icon("mic")
+                    Text(InputDevice.title).font(.system(size: 14, weight: .medium)).fixedSize()
+                    Spacer(minLength: 4)
+                    Picker(InputDevice.title, selection: Binding(get: { state.inputUID }, set: state.selectInput)) {
+                        ForEach(state.inputOptions) { input in
+                            Text(input.name).tag(input.id).disabled(!input.available)
+                        }
+                    }.labelsHidden().pickerStyle(.menu)
+                        .frame(width: 205).help(state.selectedInput.name).disabled(state.capturingKey)
+                }.frame(height: 52)
                 Divider()
                 HStack(spacing: 12) {
                     icon("wand.and.stars")
@@ -459,7 +475,7 @@ struct SettingsPage: View {
             Button(tr("删除模型", "Delete model"), role: .destructive) {
                 if let name = remove, ![state.plan.voice, state.plan.editor].contains(name) {
                     do { try FileManager.default.removeItem(at: Runtime.model(name)); refresh() }
-                    catch { failure = error.localizedDescription }
+                    catch { failure = tr("未能删除模型，请检查文件权限后重试。", "Could not delete the model. Check file permissions and try again.") }
                 }
             }
         }
@@ -500,12 +516,12 @@ struct SettingsPage: View {
     }
 
     @ViewBuilder private var dictation: some View {
-        row(tr("语言", "Language")) {
-            Picker(tr("语言", "Language"), selection: $state.language) {
+        row(tr("听写语言", "Dictation language")) {
+            Picker(tr("听写语言", "Dictation language"), selection: $state.language) {
                 Text(tr("自动检测", "Auto-detect")).tag("")
                 Divider()
                 ForEach(Vocabulary.languages, id: \.self) { code in
-                    Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
+                    Text(InterfaceLanguage.current.locale.localizedString(forLanguageCode: code) ?? code).tag(code)
                 }
             }.labelsHidden().frame(width: 216)
         }
@@ -519,7 +535,7 @@ struct SettingsPage: View {
         model(tr("智能改写", "Smart Rewrite"), $choice.editor, Plan.editors)
         Divider()
         HStack {
-            Text(Plan.computer + "  ·  " + choice.size + tr(" 模型", " of models"))
+            Text(Plan.computer + "  ·  " + choice.storageLabel)
                 .font(.callout).foregroundStyle(quiet)
             Spacer()
             if choice != .recommended() {

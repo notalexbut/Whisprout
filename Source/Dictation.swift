@@ -48,6 +48,7 @@ final class Dictation: ObservableObject {
     @Published var level: CGFloat = 0
     @Published var preferences = false
     @Published private(set) var smart = false
+    @Published private(set) var modelMemory: String?
     private var rewriteRequested = UserDefaults.standard.bool(forKey: "rewriteWithWindow") {
         didSet { UserDefaults.standard.set(rewriteRequested, forKey: "rewriteWithWindow") }
     }
@@ -68,11 +69,36 @@ final class Dictation: ObservableObject {
     private var shortcutUnavailable = false
     @Published var login = SMAppService.mainApp.status == .enabled
     let runtime = Runtime()
+    @Published private(set) var inputUID = UserDefaults.standard.string(forKey: "inputDeviceUID") ?? ""
+    @Published private(set) var inputs: [InputDevice] = []
+    private var inputMonitor: InputDeviceMonitor?
+    var inputOptions: [InputDevice] { InputDevice.choices(devices: inputs, selected: inputUID) }
+    var selectedInput: InputDevice { inputOptions.first(where: { $0.id == inputUID }) ?? .system }
+    func selectInput(_ id: String) {
+        guard !active, inputOptions.contains(where: { $0.id == id && $0.available }) else { return }
+        inputUID = id
+        if id.isEmpty { UserDefaults.standard.removeObject(forKey: "inputDeviceUID") }
+        else { UserDefaults.standard.set(id, forKey: "inputDeviceUID") }
+        message = ""
+    }
+    private func refreshInputs() {
+        let devices = InputDevice.connected()
+        if inputs != devices { inputs = devices }
+        if phase == .recording && !selectedInput.available {
+            cancel()
+            reportMissingInput()
+        }
+    }
+    private func reportMissingInput() {
+        message = tr("麦克风已断开，请选择其他输入设备。", "Microphone disconnected. Choose another input device.")
+        showHUD(message)
+    }
     private let microphone = Microphone()
     private let audioQueue = DispatchQueue(label: "Whisprout.microphone", qos: .userInitiated)
     private let focusQueue = DispatchQueue(label: "Whisprout.focus", qos: .userInitiated)
     private let keyboard = Keyboard()
     private var target: Destination?
+    private var interactionAtStart: UInt64 = 0
     private var testMonitor: Any?
     private var testExpiry: DispatchWorkItem?
     private var timer: Timer?
@@ -111,6 +137,8 @@ final class Dictation: ObservableObject {
         signal(SIGPIPE, SIG_IGN)
         runtime.onEvent = { [weak self] in self?.event($0) }
         guard monitor else { return }
+        inputMonitor = InputDeviceMonitor { [weak self] in self?.refreshInputs() }
+        refreshInputs()
         shortcutUnavailable = !keyboard.configure(trigger)
         keyboard.gesture.style = recordStyle
         keyboard.gesture.start = { [weak self] in
@@ -131,6 +159,8 @@ final class Dictation: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
             if let self, !self.active { self.refresh() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil, queue: .main) { [weak self] _ in self?.keyboard.noteInteraction() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification,
             object: nil, queue: .main) { [weak self] _ in self?.keyboard.reset() }
     }
@@ -214,8 +244,7 @@ final class Dictation: ObservableObject {
             $0.localizedName == "TypeWhisper" && !$0.isTerminated
         }
         if conflict != competing { conflict = competing }
-        if let guiding, (guiding == .mic && mic) || (guiding == .access && accessibility) ||
-            (guiding == .screen && screen) {
+        if let guiding, guiding.granted(mic: mic, access: accessibility, screen: screen) {
             dismissGuide()
         }
     }
@@ -245,10 +274,19 @@ final class Dictation: ObservableObject {
     }
 
     private func privacy(_ permission: Permission) {
+        // Check the installed process again before opening Settings. Permission
+        // can carry over from an update or change between timer ticks.
+        refresh()
+        if permission.granted(mic: mic, access: accessibility, screen: screen) {
+            if permission == .screen && !smart { setSmart(true) }
+            return
+        }
         UserDefaults.standard.set(true, forKey: "returnToSetup")
-        guiding = permission
+        if guiding != permission {
+            guiding = permission
+            guide(permission)
+        }
         let pane = permission.rawValue
-        guide(permission)
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") {
             NSWorkspace.shared.open(url)
         }
@@ -262,7 +300,7 @@ final class Dictation: ObservableObject {
             if SMAppService.mainApp.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
             }
-        } catch { message = tr("请从「应用程序」打开 App 后重试。", "Open from Applications and try again.") }
+        } catch { message = tr("请从「应用程序」打开应用后重试。", "Open from Applications and try again.") }
     }
 
     func startSetup(_ chosen: Plan) {
@@ -276,6 +314,7 @@ final class Dictation: ObservableObject {
         recovering = false
         if install { Plan.pending = chosen }
         plan = chosen
+        modelMemory = nil
         progress = 0
         phase = .preparing
         message = tr("准备离线运行环境…", "Preparing offline runtime…")
@@ -300,6 +339,7 @@ final class Dictation: ObservableObject {
     }
 
     private func updateEditor(_ reply: Reply) {
+        modelMemory = reply.modelMemory
         smart = reply.loaded == true
         rewriteRequested = smart
         changingEditor = false
@@ -352,6 +392,7 @@ final class Dictation: ObservableObject {
             else if withImage && inFlight?.smart == false && !text.isEmpty { notice = tr("未能截取窗口，已保留原始听写", "Window unavailable. Kept the transcript.") }
             complete(text, notice: notice)
         case "fatal", "exit":
+            modelMemory = nil
             if phase == .failed { return }
             recovering = false
             changingEditor = false
@@ -372,13 +413,15 @@ final class Dictation: ObservableObject {
             else if phase == .preparing || changingEditor { showHUD(status) }
             return
         }
-        let token = beginSession()
+        guard selectedInput.available else { reportMissingInput(); return }
         let foreground = NSWorkspace.shared.frontmostApplication
         let expected = foreground?.processIdentifier
+        interactionAtStart = keyboard.interaction
+        let token = beginSession()
         hints = Vocabulary.terms(dictionary, app: appHints ? foreground?.localizedName : nil)
         // Never make the hotkey thread wait for an editor's AX response.
         focusQueue.async { [weak self] in
-            let destination = Destination.current(prepare: true)
+            let destination = Destination.recordingTarget(expected: expected)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.session == token, self.phase == .recording else { return }
                 if destination?.secure == true {
@@ -386,7 +429,7 @@ final class Dictation: ObservableObject {
                     self.showHUD(tr("密码框已暂停听写", "Dictation paused for password field"))
                     return
                 }
-                self.target = destination?.pid == expected ? destination : nil
+                self.target = destination
                 self.startMicrophone(token)
             }
         }
@@ -413,9 +456,10 @@ final class Dictation: ObservableObject {
     }
 
     private func startMicrophone(_ token: UUID) {
+        let uid = inputUID
         audioQueue.async { [weak self] in
             guard let self else { return }
-            let result = Result { try self.microphone.start() }
+            let result = Result { try self.microphone.start(inputUID: uid) }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.session == token, self.phase == .recording else { return }
                 if case .failure = result {
@@ -521,6 +565,7 @@ final class Dictation: ObservableObject {
             guard let self, self.cancelWatch[token] != nil else { return }
             self.clearWatches()
             self.recovering = true
+            self.modelMemory = nil
             self.changingEditor = false
             self.runtime.start(self.plan, install: false, smart: self.smart)
             // An immediate retry may be behind a wedged job. Replay only the
@@ -579,14 +624,25 @@ final class Dictation: ObservableObject {
 
     private func deliver(_ text: String, to destination: Destination?, notice: String, test: Bool) {
         let token = session
-        Insertion.paste(text, target: destination) { [weak self] result in
+        Insertion.paste(text, target: destination, uninterrupted: { [weak self] in
+            guard let self, !test else { return false }
+            return self.keyboard.interaction == self.interactionAtStart
+        }, isCurrent: { [weak self] in
+            self?.session == token && self?.phase == .ready
+        }) { [weak self] result in
             guard let self, token == self.session, self.phase == .ready else { return }
             let hint = test ? tr("请检查光标位置", "check cursor position") : tr("可按 ⌃⌥C 复制", "press ⌃⌥C to copy")
             switch result {
             case .changed: self.message = test ? tr("测试文字已输入", "Test text inserted") : notice
+            case .dispatched:
+                self.message = notice
+                self.showHUD(notice.isEmpty ? tr("已发送粘贴指令", "Paste sent") : notice)
+                return
             case .uncertain: self.message = tr("未能确认写入，", "Insertion unconfirmed, ") + hint
             case .moved: self.message = tr("输入位置已变化，", "Focus changed, ") + hint
             case .unavailable: self.message = tr("没有找到输入位置，", "No text field, ") + hint
+            case .permission: self.message = tr("请在系统设置中重新允许声芽使用辅助功能", "Check Whisprout in System Settings → Accessibility")
+            case .clipboard: self.message = tr("剪贴板不可用，", "Clipboard unavailable, ") + hint
             case .blocked: self.message = tr("密码框已暂停听写", "Dictation paused for password field")
             }
             self.showHUD(self.message.isEmpty ? tr("听写完成", "Done") : self.message)
@@ -613,7 +669,7 @@ final class Dictation: ObservableObject {
                     self.showHUD(self.message)
                     return
                 }
-                self.deliver(tr("Whisprout 测试", "Whisprout test"), to: spot, notice: "", test: true)
+                self.deliver(tr("声芽测试", "Whisprout test"), to: spot, notice: "", test: true)
             }
         }
         let expiry = DispatchWorkItem { [weak self] in

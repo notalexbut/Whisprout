@@ -1,17 +1,14 @@
 import SwiftUI
 import AppKit
 
-let runningFromImage = Bundle.main.bundleURL.path.hasPrefix("/Volumes/Whisprout") ||
-    Bundle.main.bundleURL.path.contains("/AppTranslocation/")
-
 enum Permission: String {
     case mic = "Microphone", access = "Accessibility", screen = "ScreenCapture"
 
     var title: String {
         switch self {
-        case .mic: return tr("麦克风", "Microphone")
-        case .access: return tr("辅助功能", "Accessibility")
-        case .screen: return tr("屏幕录制", "Screen Recording")
+        case .mic: return tr("麦克风", "Microphone", traditional: "麥克風")
+        case .access: return tr("辅助功能", "Accessibility", traditional: "輔助使用")
+        case .screen: return tr("屏幕录制", "Screen Recording", traditional: "螢幕錄製")
         }
     }
 
@@ -27,6 +24,31 @@ enum Permission: String {
 
     static func required(mic: Bool, access: Bool) -> Permission? {
         !mic ? .mic : (!access ? .access : nil)
+    }
+
+    func granted(mic: Bool, access: Bool, screen: Bool) -> Bool {
+        switch self {
+        case .mic: return mic
+        case .access: return access
+        case .screen: return screen
+        }
+    }
+
+    var listInstruction: String {
+        switch self {
+        case .mic: return tr("在列表中打开声芽。", "Turn on Whisprout in the list.")
+        case .access, .screen:
+            return tr("列表里有声芽？直接打开开关，无需再拖动。", "If Whisprout is listed, just turn it on. No need to drag it again.")
+        }
+    }
+
+    var repairInstruction: String {
+        switch self {
+        case .mic: return tr("如果找不到声芽，请重新打开应用并允许麦克风。", "If Whisprout is missing, reopen it and allow microphone access.")
+        case .access, .screen:
+            return tr("先关闭声芽的开关，再打开。\n\n仍未生效？选中列表里的声芽，点「−」移除旧条目，再拖入下方图标并打开开关。",
+                      "Turn Whisprout off and back on.\n\nStill stuck? Select Whisprout in the list and click − to remove the old entry. Drag in the icon below and turn it on.")
+        }
     }
 }
 
@@ -55,7 +77,7 @@ private struct DraggableIcon: NSViewRepresentable {
     func makeNSView(context: Context) -> BundleIcon {
         let view = BundleIcon(frame: .zero)
         view.setAccessibilityElement(true)
-        view.setAccessibilityLabel(tr("将 Whisprout 拖到权限列表", "Drag Whisprout to the permissions list"))
+        view.setAccessibilityLabel(tr("将声芽拖到权限列表", "Drag Whisprout to the permissions list"))
         return view
     }
     func updateNSView(_ nsView: BundleIcon, context: Context) {}
@@ -69,41 +91,37 @@ struct GuideContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text("Whisprout").font(.headline).foregroundStyle(pine)
+                Text(appDisplayName).font(.headline).foregroundStyle(pine)
                 Spacer()
                 Button(action: state.dismissGuide) { Image(systemName: "xmark.circle.fill").font(.title3) }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help(tr("返回", "Back"))
             }
             Text(permission.title).font(.title2.bold())
             if permission == .screen { Text(permission.detail).font(.callout).foregroundStyle(.secondary) }
+            Text(help ? permission.repairInstruction : permission.listInstruction)
+                .fixedSize(horizontal: false, vertical: true)
             if permission != .mic {
                 HStack(spacing: 12) {
                     Image(nsImage: BundleIcon.icon).resizable().frame(width: 68, height: 68)
                         .overlay { DraggableIcon() }
                     Image(systemName: "arrow.right").font(.title2.bold()).foregroundStyle(pine)
-                    Text(tr("把图标拖进\n设置列表", "Drag into the\nSettings list")).font(.headline)
+                    Text(help ? tr("拖入新版图标", "Drag to add again") :
+                           tr("列表里没有？\n拖入此图标", "Not listed?\nDrag this icon in.")).font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity).padding(.vertical, 5)
                     .background(pine.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
             }
-            Text(permission == .mic ? tr("在列表中打开 Whisprout。", "Turn on Whisprout in the list.") :
-                    tr("已有 Whisprout？直接打开开关即可。", "Already listed? Just turn on Whisprout."))
             Text(tr("若系统询问，请选「退出并重新打开」。进度会自动恢复。",
                     "If prompted, choose Quit & Reopen. Setup will resume."))
                 .foregroundStyle(.secondary).font(.callout)
-            if help {
-                Divider()
-                Text(permission == .mic ?
-                     tr("若没有条目，请重新打开 App 并允许麦克风。", "If missing, reopen the app and allow the microphone.") :
-                     tr("仍未生效？请从列表移除 Whisprout，再拖入此图标。也可点＋选择当前 App。",
-                        "Still blocked? Remove Whisprout from the list and drag the icon again, or use + to select this app."))
-                if permission != .mic {
-                    Button(tr("在访达中显示", "Show in Finder")) {
-                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                    }
+            if help && permission != .mic {
+                Button(tr("在访达中显示", "Show in Finder", traditional: "在 Finder 中顯示")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 }
             }
             HStack {
-                Button(help ? tr("收起", "Less") : tr("遇到问题？", "Need help?")) { help.toggle() }
+                Button(help ? tr("返回", "Back") : (permission == .mic ? tr("找不到声芽？", "Not listed?") :
+                    tr("开了仍没反应？", "Already on?"))) { help.toggle() }
                     .buttonStyle(.plain).foregroundStyle(pine)
                 Spacer()
                 Button(tr("打开设置", "Open Settings")) {

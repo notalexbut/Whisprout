@@ -1,9 +1,71 @@
 import AppKit
 import AVFoundation
 import ScreenCaptureKit
+import CoreAudio
+
+struct InputDevice: Identifiable, Equatable {
+    let id: String // Persistent Core Audio UID. Empty follows the system input.
+    let name: String
+    let deviceID: AudioDeviceID?
+    var available: Bool { id.isEmpty || deviceID != nil }
+    static var system: Self { Self(id: "", name: tr("系统默认", "System default", traditional: "系統預設"), deviceID: nil) }
+    static let title = tr("输入设备", "Input device", traditional: "輸入裝置")
+
+    static func choices(devices: [Self], selected: String) -> [Self] {
+        var options = [system] + devices
+        if !options.contains(where: { $0.id == selected }) {
+            options.append(Self(id: selected, name: tr("设备已断开", "Device disconnected", traditional: "裝置已中斷連接"), deviceID: nil))
+        }
+        return options
+    }
+
+    static let systemID = AudioObjectID(kAudioObjectSystemObject)
+    static var listAddress: AudioObjectPropertyAddress {
+        .init(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+              mElement: kAudioObjectPropertyElementMain)
+    }
+    private static func string(_ device: AudioDeviceID, _ property: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: property, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout.size(ofValue: value))
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
+    }
+    static func connected() -> [Self] {
+        var list = listAddress
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(systemID, &list, 0, nil, &size) == noErr, size > 0 else { return [] }
+        let stride = MemoryLayout<AudioDeviceID>.stride
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / stride)
+        guard AudioObjectGetPropertyData(systemID, &list, 0, nil, &size, &devices) == noErr else { return [] }
+        return devices.prefix(Int(size) / stride).compactMap { id -> Self? in
+            var streams = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+            var bytes: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr, bytes > 0,
+                  let uid = string(id, kAudioDevicePropertyDeviceUID), !uid.isEmpty,
+                  let name = string(id, kAudioObjectPropertyName), !name.isEmpty else { return nil }
+            return Self(id: uid, name: name, deviceID: id)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+final class InputDeviceMonitor {
+    private let listener: AudioObjectPropertyListenerBlock
+    init(_ update: @escaping () -> Void) {
+        listener = { _, _ in update() }
+        var address = InputDevice.listAddress
+        AudioObjectAddPropertyListenerBlock(InputDevice.systemID, &address, .main, listener)
+    }
+    deinit {
+        var address = InputDevice.listAddress
+        AudioObjectRemovePropertyListenerBlock(InputDevice.systemID, &address, .main, listener)
+    }
+}
 
 final class Microphone {
-    private let engine = AVAudioEngine()
+    private var engine: AVAudioEngine?
     private let lock = NSLock()
     private var samples = Data()
     private var rate = 0
@@ -16,11 +78,21 @@ final class Microphone {
         return min(1, CGFloat(amplitude) * 10)
     }
 
-    func start() throws {
+    func start(inputUID: String) throws {
+        // A new graph avoids stale formats after a device or sample rate change.
+        let engine = AVAudioEngine()
         let node = engine.inputNode
+        if !inputUID.isEmpty {
+            guard let id = InputDevice.connected().first(where: { $0.id == inputUID })?.deviceID else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            try node.auAudioUnit.setDeviceID(id)
+            guard node.auAudioUnit.deviceID == id else { throw CocoaError(.fileReadUnknown) }
+        }
         let format = node.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0,
               format.commonFormat == .pcmFormatFloat32 else { throw CocoaError(.fileReadUnknown) }
+        self.engine = engine
         rate = Int(format.sampleRate.rounded())
         lock.lock()
         samples = Data()
@@ -51,7 +123,8 @@ final class Microphone {
     }
 
     func stop() -> (Data, Int) {
-        guard active else { return (Data(), 0) }
+        guard let engine, active else { return (Data(), 0) }
+        self.engine = nil
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         lock.lock()

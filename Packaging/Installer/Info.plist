@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Install Whisprout</string>
+    <key>CFBundleDisplayName</key><string>Install Whisprout</string>
+    <key>CFBundleIdentifier</key><string>app.whisprout.mac.installer</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleExecutable</key><string>Installer</string>
+    <key>CFBundleIconFile</key><string>AppIcon.icns</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>LSHasLocalizedDisplayName</key><true/>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

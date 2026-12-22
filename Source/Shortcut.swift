@@ -55,7 +55,7 @@ struct Trigger: Codable, Equatable {
         for (mask, symbol) in [(controlKey,"⌃"),(optionKey,"⌥"),(shiftKey,"⇧"),(cmdKey,"⌘")] {
             if modifiers & UInt32(mask) != 0 { result += symbol }
         }
-        return result + key
+        return result + (code == 49 ? tr("空格", "Space", traditional: "空白鍵") : key)
     }
     var isTypingKey: Bool { flag == nil && modifiers == 0 && !Self.functionCodes.contains(code) && !key.isEmpty }
     static func custom(_ code: UInt16, _ flags: NSEvent.ModifierFlags, _ label: String) -> Trigger? {
@@ -73,7 +73,7 @@ struct Trigger: Codable, Equatable {
         if flags.contains(.shift) { raw |= UInt32(shiftKey) }
         if flags.contains(.command) { raw |= UInt32(cmdKey) }
         return Trigger(code: code, modifiers: raw,
-                       key: function.map { "F\($0 + 1)" } ?? (code == 49 ? tr("空格","Space") : label.uppercased()))
+                       key: function.map { "F\($0 + 1)" } ?? (code == 49 ? " " : label.uppercased()))
     }
 }
 
@@ -142,6 +142,9 @@ final class KeyGesture {
 final class Keyboard {
     let gesture = KeyGesture()
     var copyLast: () -> Void = {}
+    // Only track whether a user interaction occurred, never its contents.
+    private(set) var interaction: UInt64 = 0
+    func noteInteraction() { interaction &+= 1 }
     var recordingKey: ((NSEvent) -> Void)?
     private var trigger = Trigger.command
     private var monitors = [Any]()
@@ -191,8 +194,13 @@ final class Keyboard {
         for monitor in monitors { NSEvent.removeMonitor(monitor) }
         monitors.removeAll()
         let events: NSEvent.EventTypeMask = [.flagsChanged, .keyDown]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] in
-            self?.handle($0)
+        let globalEvents = events.union([.leftMouseDown, .rightMouseDown, .otherMouseDown])
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: globalEvents, handler: { [weak self] event in
+            guard let self else { return }
+            if event.type != .flagsChanged && !(event.type == .keyDown && event.keyCode == self.trigger.code) {
+                self.noteInteraction()
+            }
+            if event.type == .flagsChanged || event.type == .keyDown { self.handle(event) }
         }) { monitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] event in
             if let capture = self?.recordingKey {

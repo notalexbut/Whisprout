@@ -1,4 +1,4 @@
-name: Build and release Whisprout
+name: Test and package Whisprout
 
 on:
   push:
@@ -31,35 +31,13 @@ jobs:
           bash test.sh
           bash build.sh dist
           bash dmg.sh dist
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            cp "Docs/Releases/$GITHUB_REF_NAME.md" dist/release.md
-          fi
           cd dist
           shasum -a 256 Whisprout.dmg > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: macOS-arm64
+          name: macOS-arm64-test
           path: |
             dist/Whisprout.dmg
             dist/SHA256SUMS
-            dist/release.md
           if-no-files-found: error
           compression-level: 0
-  release:
-    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: macOS-arm64
-      - name: Publish verified release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sha256sum -c SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" Whisprout.dmg SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --latest --verify-tag \
-            --title "Whisprout $GITHUB_REF_NAME" --notes-file release.md

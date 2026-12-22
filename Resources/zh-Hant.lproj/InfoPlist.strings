@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "聲芽";
+"CFBundleName" = "聲芽";
+"NSMicrophoneUsageDescription" = "在本機辨識語音。可按住快速鍵錄音，也可按一下開始，再按一下結束。";
+"NSScreenCaptureUsageDescription" = "智慧改寫使用本機小型語言模型去除贅詞並加上標點。僅在開啟時，每次聽寫會擷取目前視窗一次，核對術語拼字。";

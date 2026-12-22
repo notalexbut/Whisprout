@@ -4,6 +4,15 @@ precondition(Permission.required(mic: false, access: false) == .mic)
 precondition(Permission.required(mic: false, access: true) == .mic)
 precondition(Permission.required(mic: true, access: false) == .access)
 precondition(Permission.required(mic: true, access: true) == nil)
+for mic in [false, true] {
+    for access in [false, true] {
+        for screen in [false, true] {
+            precondition(Permission.mic.granted(mic: mic, access: access, screen: screen) == mic)
+            precondition(Permission.access.granted(mic: mic, access: access, screen: screen) == access)
+            precondition(Permission.screen.granted(mic: mic, access: access, screen: screen) == screen)
+        }
+    }
+}
 
 let words = "  MLX \nCodex\nmlx\n\nWhisprout\n<|token|>\n" + String(repeating: "b", count: 65)
 precondition(Vocabulary.terms(words, app: "Codex") == ["Codex", "MLX", "Whisprout"])
@@ -148,3 +157,14 @@ history.add("Text 21")
 history.remove(history.entries[1].id)
 precondition(history.entries.count == 19 && history.entries[0].text == "Text 21")
 print("Passed automatic tap/hold transitions and bounded session history.")
+
+let usb = InputDevice(id:"usb",name:"Microphone",deviceID:22)
+let wired = InputDevice(id:"headphones",name:"Microphone",deviceID:23)
+let inputs = InputDevice.choices(devices:[usb,wired],selected:"usb")
+precondition(inputs.map(\.id) == ["","usb","headphones"])
+precondition(inputs[0].available && inputs[1].available)
+let unplugged = InputDevice.choices(devices:[wired],selected:"usb")
+precondition(unplugged.last?.id=="usb" && unplugged.last?.available==false)
+let replugged = InputDevice.choices(devices:[InputDevice(id:"usb",name:"Microphone",deviceID:35)],selected:"usb")
+precondition(replugged.count==2 && replugged.last?.deviceID==35)
+print("Passed input selection, duplicate names, missing device and reconnect with changed device ID.")

@@ -27,6 +27,10 @@ def tr(zh, en):
     return en if "--english" in sys.argv[4:] else zh
 
 
+class SetupError(Exception):
+    """A localized message safe to display in the setup window."""
+
+
 class Cancelled(Exception):
     pass
 
@@ -88,7 +92,7 @@ def fetch(name, filename, target, info, progress):
             raise ValueError("checksum")
         except (requests.RequestException, ValueError):
             if attempt == 2:
-                raise RuntimeError(tr(f"{name} 下载或校验失败，请检查网络并重试。", f"Could not download or verify {name}. Check your connection and retry.")) from None
+                raise SetupError(tr(f"{name} 下载或校验失败，请检查网络并重试。", f"Could not download or verify {name}. Check your connection and retry.")) from None
             time.sleep(2 ** attempt)
 
 
@@ -105,9 +109,9 @@ def install(names, permitted=False, report=True):
                 send("progress", label=tr(f"校验 {name}", f"Verifying {name}"), fraction=finished / total)
             if not valid(target, info):
                 if not permitted:
-                    raise RuntimeError(tr("本地模型缺失或校验失败，请点击重新准备以修复。", "Missing or damaged model. Retry setup to repair it."))
+                    raise SetupError(tr("本地模型缺失或校验失败，请点击重新准备以修复。", "Missing or damaged model. Retry setup to repair it."))
                 if shutil.disk_usage(folder).free < info["bytes"] + 256_000_000:
-                    raise RuntimeError(tr("可用空间不足，请清理磁盘后重试。", "Free up some disk space and try again."))
+                    raise SetupError(tr("可用空间不足，请清理磁盘后重试。", "Free up some disk space and try again."))
                 for source in sources:
                     source_file = source / filename
                     if valid(source_file, info):
@@ -255,16 +259,20 @@ def configure_editor(enabled, name, verified=False):
 
 
 def switch_editor(enabled, name, verified, event):
+    import mlx.core as mx
     try:
         configure_editor(enabled, name, verified)
     except Exception:
         pass
     else:
-        send(event, loaded=vision is not None)
+        # Sample at rest, after preheating or switching models. This excludes
+        # unused allocator cache and temporary buffers from a live dictation.
+        send(event, loaded=vision is not None, modelBytes=mx.get_active_memory())
         return
     # Leave the exception scope first so a traceback can't keep weights alive.
     release_editor()
-    send(event, loaded=False, label=tr("智能模型未能载入，请在设置中重新准备。", "Cleanup unavailable. Retry in Settings."))
+    send(event, loaded=False, modelBytes=mx.get_active_memory(),
+         label=tr("智能模型未能载入，请在设置中重新准备。", "Cleanup unavailable. Retry in Settings."))
 
 
 def read_pipe(inbox):
@@ -289,7 +297,7 @@ def serve():
     global speech, vision, session
     names = sys.argv[2:4]
     if any(name not in catalog for name in names):
-        raise ValueError(tr("未知模型", "Unknown model"))
+        raise SetupError(tr("未知模型", "Unknown model"))
     enabled = "--quick" not in sys.argv[4:]
     permitted = "--install" in sys.argv[4:]
     # Explicit setup may download both selected models for future offline use.
@@ -356,5 +364,7 @@ if __name__ == "__main__":
     try:
         serve()
     except Exception as error:
-        send("fatal", label=str(error)[:240], kind=type(error).__name__)
+        label = str(error) if isinstance(error, SetupError) else tr(
+            "无法载入本地模型，请重新准备。", "Could not load local models. Retry setup.")
+        send("fatal", label=label, kind=type(error).__name__)
         sys.exit(1)

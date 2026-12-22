@@ -1,9 +1,6 @@
 import Foundation
 import Metal
 
-let chinese = (Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en").hasPrefix("zh")
-func tr(_ zh: String, _ en: String) -> String { chinese ? zh : en }
-
 enum Vocabulary {
     static let languages = "zh en yue ar de fr es pt id it ko ru th vi ja tr hi ms nl sv da fi pl cs fil fa el ro hu mk"
         .split(separator: " ").map(String.init)
@@ -35,7 +32,7 @@ struct Plan: Equatable {
     static let voices = ["Qwen3-ASR-0.6B-6bit", "Qwen3-ASR-1.7B-6bit", "Qwen3-ASR-1.7B-8bit"]
     static let editors = ["Qwen3.5-0.8B-4bit", "Qwen3.5-2B-4bit", "Qwen3.5-4B-4bit", "Qwen3.5-9B-4bit"]
     static let memory = Int(ProcessInfo.processInfo.physicalMemory >> 30)
-    static let computer = "\(MTLCreateSystemDefaultDevice()?.name ?? "Mac") · \(memory) GB"
+    static let computer = "\(MTLCreateSystemDefaultDevice()?.name ?? "Mac") · \(memory) GB " + tr("内存", "RAM", traditional: "記憶體")
 
     static func recommended(_ gb: Int = memory) -> Plan {
         let voice = gb < 16 ? 0 : (gb < 32 ? 1 : 2)
@@ -86,6 +83,8 @@ struct Plan: Equatable {
         }
     }
 
+    var storageLabel: String { tr("模型占用 \(size) 磁盘空间", "Models · \(size) on disk", traditional: "模型佔用 \(size) 磁碟空間") }
+
     var size: String {
         let bytes = [voice, editor].compactMap { Self.catalog[$0]?.bytes }.reduce(0, +)
         return String(format: "%.1f GB", Double(bytes) / 1e9)
@@ -108,6 +107,13 @@ struct Reply: Decodable {
     var visual: Bool?
     var fallback: Bool?
     var loaded: Bool?
+    var modelBytes: Int64?
+
+    var modelMemory: String? {
+        guard let modelBytes, modelBytes > 0 else { return nil }
+        let size = String(format: "%.1f GB", Double(modelBytes) / 1e9)
+        return tr("模型内存约 \(size)", "Model RAM ≈ \(size)", traditional: "模型記憶體約 \(size)")
+    }
 }
 struct VoiceInput: Encodable {
     let session: UUID
@@ -149,9 +155,14 @@ final class Runtime {
             do {
                 let fm = FileManager.default
                 try fm.createDirectory(at: Self.base, withIntermediateDirectories: true)
+                guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+                #if DEVELOPER_ID
+                // Keep the signed worker with its signed libraries. Never load an old extracted copy.
+                let python = resources.appendingPathComponent("Runtime/python/bin/python3.12")
+                guard fm.isExecutableFile(atPath: python.path) else { throw CocoaError(.fileReadCorruptFile) }
+                #else
                 let runtime = Self.base.appendingPathComponent("Runtime-1")
                 let python = runtime.appendingPathComponent("python/bin/python3.12")
-                guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
                 if !fm.isExecutableFile(atPath: python.path) {
                     let temporary = Self.base.appendingPathComponent("Extract-\(id.uuidString)")
                     try fm.createDirectory(at: temporary, withIntermediateDirectories: true)
@@ -166,11 +177,12 @@ final class Runtime {
                     if fm.fileExists(atPath: runtime.path) { try fm.removeItem(at: runtime) }
                     try fm.moveItem(at: temporary, to: runtime)
                 }
+                #endif
                 let child = Process(), input = Pipe(), output = Pipe()
                 child.executableURL = python
                 child.arguments = ["-I", "-u", "-B", resources.appendingPathComponent("engine.py").path,
                                    Self.base.path, plan.voice, plan.editor, install ? "--install" : "--offline"]
-                    + (smart ? [] : ["--quick"]) + (chinese ? [] : ["--english"])
+                    + (smart ? [] : ["--quick"]) + InterfaceLanguage.current.engineFlags
                 child.currentDirectoryURL = Self.base
                 child.standardInput = input
                 child.standardOutput = output
@@ -188,7 +200,9 @@ final class Runtime {
                         self.buffer.append(block)
                         while let end = self.buffer.firstIndex(of: 10) {
                             let line = self.buffer[..<end]
-                            if let reply = try? JSONDecoder().decode(Reply.self, from: line) {
+                            if var reply = try? JSONDecoder().decode(Reply.self, from: line) {
+                                // Only the worker's UI label is localized. Never convert dictated text.
+                                reply.label = reply.label.map(InterfaceLanguage.current.chineseLabel)
                                 self.emit(reply, id)
                             }
                             self.buffer.removeSubrange(...end)
@@ -200,7 +214,7 @@ final class Runtime {
                 writer = input.fileHandleForWriting
                 try child.run()
             } catch {
-                emit(Reply(event: "fatal", label: error.localizedDescription), id)
+                emit(Reply(event: "fatal", label: tr("无法启动本地听写引擎，请重新打开应用。", "Could not start dictation. Reopen the app.")), id)
             }
         }
     }
